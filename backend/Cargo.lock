@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "routarr"
-version = "0.3.0"
+version = "0.3.1-rc.1"
 dependencies = [
  "aead-stream",
  "aes-gcm",
