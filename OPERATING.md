@@ -165,6 +165,23 @@ for. The key that signs the repositories and the rpm has the fingerprint SECURIT
   image. **Removing** the package keeps `/var/lib/routarr`. `sudo apt purge routarr` deletes it
   with the settings.
 
+**From the image**, the library comes along in an archive. Take one with **Back up now** in
+**Settings → Maintenance**, stop the container with `docker compose down`, install the package,
+then, from the folder of the compose file:
+
+```bash
+sudo systemctl stop routarr
+sudo install -o routarr -g routarr -m 600 config/backups/routarr-backup-<date>.zip /var/lib/routarr/
+sudo rm -f /var/lib/routarr/routarr.api_key   # the archive's key comes back in its place
+sudo -u routarr routarr restore /var/lib/routarr/routarr-backup-<date>.zip
+sudo systemctl start routarr
+```
+
+Before the last line, copy the variables the compose file sets, but `ROUTARR_DB_PATH`, into
+`/etc/routarr/routarr.env`. The start applies the archive: the rules, the instances, the account,
+the application keys and the API key are the image's. An encrypted archive asks for its
+passphrase. Delete the archive copied into `/var/lib/routarr` once the library opens.
+
 **From the tarball**, on any distribution: unpack it anywhere and start `./routarr` from its
 folder, with `ROUTARR_DB_PATH` naming the database's whole path, such as
 `ROUTARR_DB_PATH=/srv/routarr/routarr.db ./routarr`. The binary finds the interface beside itself.

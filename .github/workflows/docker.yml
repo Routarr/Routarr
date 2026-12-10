@@ -219,7 +219,7 @@ jobs:
         run: bash scripts/smoke-package.sh tarball "$RUNNER_TEMP"/packages/*.tar.gz
 
       - name: Install the deb under systemd and check it
-        run: bash scripts/smoke-package.sh deb "$RUNNER_TEMP"/packages/*.deb
+        run: bash scripts/smoke-package.sh deb "$RUNNER_TEMP"/packages/*.deb routarr:smoke
 
       - name: Install the rpm on Fedora and check it
         run: bash scripts/smoke-package.sh rpm "$RUNNER_TEMP"/packages/*.rpm

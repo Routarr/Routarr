@@ -2,17 +2,18 @@
 # Install a package `scripts/build-packages.sh` built and check what OPERATING.md promises of
 # it, as `smoke-image.sh` does for the image.
 #
-#   bash scripts/smoke-package.sh deb routarr_X_amd64.deb   # an Ubuntu runner, with systemd
+#   bash scripts/smoke-package.sh deb routarr_X_amd64.deb IMAGE  # Ubuntu, with systemd
 #   bash scripts/smoke-package.sh rpm routarr-X.x86_64.rpm  # Fedora, in Docker, without systemd
 #   bash scripts/smoke-package.sh tarball routarr-X-linux-amd64.tar.gz
 #
 # The deb is installed for real on the machine it runs on, then purged: a CI runner, never a
-# machine of yours.
+# machine of yours. IMAGE, the one it was built from, takes the archive it then restores.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -eq 2 ] || { sed -n '5,7p' "$0" >&2; exit 2; }
-format=$1 file="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+usage() { sed -n '5,7p' "$0" >&2; exit 2; }
+[ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$1" = deb ]; } || usage
+format=$1 file="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")" image=${3:-}
 
 # Fedora's current release, as Dockerfile pins its images: the tag for a reader, the digest for
 # Docker.
@@ -108,6 +109,44 @@ smoke_deb() {
   ! sudo test -e /var/lib/routarr || fail "a purge left /var/lib/routarr"
   ! sudo test -e /etc/routarr || fail "a purge left /etc/routarr"
   ok "a purge deletes the library and the settings"
+
+  moves_from_image
+}
+
+# OPERATING.md's way from the image, its commands in its order: an archive the image took,
+# restored over a package just installed, which has made a library and an API key of its own.
+moves_from_image() {
+  local name=routarr-moving from=http://127.0.0.1:9877 work key archive out
+  work="$(mktemp -d)"
+  docker run -d --name "$name" -p 127.0.0.1:9877:9876 "$image" >/dev/null
+  for _ in $(seq 1 60); do curl -sf --max-time 5 "$from/api/v1/ping" >/dev/null && break; sleep 1; done
+  key=$(docker exec "$name" cat /config/routarr.api_key) || fail "the image made no API key"
+  curl -fsS -o /dev/null -X POST -H "X-Api-Key: $key" -H 'Content-Type: application/json' \
+    -d '{"name":"moved-from-image"}' "$from/api/v1/categories" || fail "the image refused a category"
+  archive=$(curl -fsS --max-time 30 -X POST -H "X-Api-Key: $key" "$from/api/v1/backups" |
+    sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
+  [ -n "$archive" ] || fail "the image took no archive"
+  docker cp "$name:/config/backups/$archive" "$work/$archive" >/dev/null
+  docker rm -f "$name" >/dev/null
+
+  sudo apt-get install -y -qq "$file" >/dev/null
+  wait_for_ping || fail "no answer after a fresh install"
+  sudo systemctl stop routarr
+  sudo install -o routarr -g routarr -m 600 "$work/$archive" /var/lib/routarr/
+  sudo rm -f /var/lib/routarr/routarr.api_key
+  out=$(cd / && sudo -u routarr routarr restore "/var/lib/routarr/$archive" 2>&1) ||
+    fail "the restore of the image's archive failed: $out"
+  sudo systemctl start routarr
+  wait_for_ping || { sudo journalctl -u routarr --no-pager | tail -40; fail "no answer after the restore"; }
+
+  # shellcheck disable=SC2086
+  [ "$($read_key)" = "$key" ] || fail "\`$read_key\` does not print the image's API key"
+  check_key "$key"
+  curl -fsS -H "X-Api-Key: $key" "$BASE/api/v1/categories" | grep -q '"moved-from-image"' ||
+    fail "the category made in the image is not in the package's library"
+  ok "a library moved from the image opens under the package, with the image's API key"
+  sudo apt-get purge -y -qq routarr >/dev/null
+  rm -rf "$work"
 }
 
 smoke_rpm() {
@@ -172,9 +211,9 @@ smoke_tarball() {
 }
 
 case "$format" in
-  deb) smoke_deb ;;
+  deb) [ -n "$image" ] || usage; smoke_deb ;;
   rpm) smoke_rpm ;;
   tarball) smoke_tarball ;;
-  *) sed -n '5,7p' "$0" >&2; exit 2 ;;
+  *) usage ;;
 esac
 echo "$format: every check passed"
