@@ -10,9 +10,11 @@
 # `latest` tags, served from URL (https://packages.routarr.app by default).
 #
 # The key is the armoured secret key in PACKAGES_GPG_KEY, with its passphrase, if any, in
-# PACKAGES_GPG_PASSPHRASE. It is imported into a keyring of its own, deleted on exit.
+# PACKAGES_GPG_PASSPHRASE. It is imported into a keyring of its own, deleted on exit. Its
+# fingerprint has to be the one SECURITY.md prints, or PACKAGES_GPG_FINGERPRINT for a test key.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -ge 2 ] || { sed -n '4,5p' "$0" >&2; exit 2; }
 [ -n "${PACKAGES_GPG_KEY:-}" ] || { echo "PACKAGES_GPG_KEY holds no key" >&2; exit 1; }
 
@@ -25,6 +27,12 @@ gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$passphrase" \
   --import <<<"$PACKAGES_GPG_KEY"
 fingerprint="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
 [ -n "$fingerprint" ] || { echo "PACKAGES_GPG_KEY holds no secret key" >&2; exit 1; }
+# Readers check the key against SECURITY.md: a secret holding another one signs nothing.
+expected="${PACKAGES_GPG_FINGERPRINT:-$(grep -xE '[0-9A-F]{40}' "$ROOT/SECURITY.md" || true)}"
+[ "$fingerprint" = "$expected" ] || {
+  echo "PACKAGES_GPG_KEY is $fingerprint, not the key SECURITY.md prints (${expected:-none})" >&2
+  exit 1
+}
 signing=(gpg --batch --yes --pinentry-mode loopback --passphrase-file "$passphrase" -u "$fingerprint")
 
 sign() {

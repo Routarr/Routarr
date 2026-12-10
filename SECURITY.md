@@ -90,7 +90,7 @@ as `routarr.asc`. `gpg --show-keys routarr.asc` prints its fingerprint, which
 has to be:
 
 ```text
-@FINGERPRINT@
+31E112FC49509D0DBFFA9625C3D252F7F3973A5A
 ```
 
 apt and dnf then check every signature against it. A package's notices are in

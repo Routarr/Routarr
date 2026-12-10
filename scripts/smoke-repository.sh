@@ -32,12 +32,19 @@ gpg --batch --quiet --pinentry-mode loopback --passphrase smoke \
 PACKAGES_GPG_KEY="$(gpg --batch --pinentry-mode loopback --passphrase smoke --armor \
   --export-secret-keys "Routarr packages smoke test")"
 PACKAGES_GPG_PASSPHRASE=smoke
+smoke_key="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
 export PACKAGES_GPG_KEY PACKAGES_GPG_PASSPHRASE
 gpgconf --kill gpg-agent
 unset GNUPGHOME
 
 mkdir "$work/release"
 cp "$packages"/*.deb "$packages"/*.rpm "$work/release/"
+if out=$(bash "$ROOT/scripts/package-repository.sh" sign "$work/release" 2>&1); then
+  fail "a key whose fingerprint SECURITY.md does not print signed the packages"
+fi
+grep -q "SECURITY.md" <<<"$out" || fail "the refusal of another key does not name SECURITY.md: $out"
+ok "a key other than the one SECURITY.md prints signs nothing"
+export PACKAGES_GPG_FINGERPRINT="$smoke_key"
 bash "$ROOT/scripts/package-repository.sh" sign "$work/release"
 (cd "$work/release" && sha256sum --quiet -c SHA256SUMS) || fail "SHA256SUMS does not match"
 bash "$ROOT/scripts/package-repository.sh" build "$work/release" "$work/site" "$URL"
