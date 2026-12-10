@@ -119,7 +119,7 @@ pub fn written_date(date: jiff::civil::Date, code: &str) -> String {
 /// The day of `at` where Routarr runs (`TZ`, as the log reads it), as the reader's language
 /// writes a date.
 pub fn human_date(at: jiff::Timestamp, localizer: &Localizer) -> String {
-    written_date(at.to_zoned(jiff::tz::TimeZone::system()).date(), localizer.language())
+    written_date(at.to_zoned_datetime(jiff::tz::TimeZone::system()).date(), localizer.language())
 }
 
 /// Bytes as an operator reads them, in binary steps as a file manager shows them, with the
