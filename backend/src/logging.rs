@@ -33,13 +33,13 @@ pub struct LocalTime;
 
 impl FormatTime for LocalTime {
     fn format_time(&self, w: &mut Writer<'_>) -> fmt::Result {
-        w.write_str(&rfc3339(&jiff::Zoned::now()))
+        w.write_str(&rfc3339(&jiff::ZonedDateTime::now()))
     }
 }
 
 /// `at` as `SECURITY.md` shows a log line's time: its fraction in groups of three digits and
 /// none when whole, its offset rounded to the minute and never written `Z`.
-fn rfc3339(at: &jiff::Zoned) -> String {
+fn rfc3339(at: &jiff::ZonedDateTime) -> String {
     let fraction = match at.subsec_nanosecond() {
         0 => String::new(),
         nanos if nanos % 1_000_000 == 0 => format!(".{:03}", nanos / 1_000_000),
@@ -178,7 +178,7 @@ mod tests {
     fn a_log_time_is_local_with_its_offset_and_the_shortest_group_of_fraction_digits() {
         let at = |stamp: &str, offset: i32| {
             let zone = jiff::tz::TimeZone::fixed(jiff::tz::Offset::from_seconds(offset).unwrap());
-            rfc3339(&stamp.parse::<jiff::Timestamp>().unwrap().to_zoned(zone))
+            rfc3339(&stamp.parse::<jiff::Timestamp>().unwrap().to_zoned_datetime(zone))
         };
         let utc = |stamp: &str| at(stamp, 0);
         assert_eq!(utc("2026-11-16T18:45:35.900599649Z"), "2026-11-16T18:45:35.900599649+00:00");

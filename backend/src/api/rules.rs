@@ -636,7 +636,9 @@ pub(crate) async fn environment(state: &AppState) -> AppResult<Environment> {
         covered_fields: metadata::covered_fields(&providers),
         covered_scales: metadata::covered_scales(&providers),
         localizer: state.localizer().await,
-        current_year: i64::from(jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).year()),
+        current_year: i64::from(
+            jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).year(),
+        ),
         instances: sqlx::query_scalar("SELECT id FROM instances").fetch_all(&state.pool).await?,
     })
 }

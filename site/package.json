@@ -1,6 +1,6 @@
 {
   "name": "routarr-site",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "GPL-3.0-only",
   "private": true,
   "type": "module",
@@ -16,9 +16,9 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@astrojs/sitemap": "^3.7.4",
-    "astro": "^7.4.7",
+    "@astrojs/sitemap": "^3.7.7",
+    "astro": "^7.4.14",
     "typescript": "^6.0.3",
-    "wrangler": "^4.154.0"
+    "wrangler": "^4.170.0"
   }
 }
