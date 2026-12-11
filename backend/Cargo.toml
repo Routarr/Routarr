@@ -1,6 +1,6 @@
 [package]
 name = "routarr"
-version = "0.3.0"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.99"
 description = "Smart media routing engine for Radarr and Sonarr"
@@ -51,7 +51,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # The zone `TZ` names is read from the system's zone files, and on Windows,
 # which has none, from the copy the default features bundle.
-jiff = "0.2"
+jiff = "1.0"
 uuid = { version = "1", features = ["v4"] }
 dotenvy = "0.15"
 thiserror = "2"
@@ -92,7 +92,7 @@ fs4 = { version = "1.1.0", default-features = false }
 http-body-util = "0.1"
 # Holds every documented answer the API gives to the schema the contract
 # states for it: the field names and the types both.
-jsonschema = { version = "0.60", default-features = false }
+jsonschema = { version = "0.63", default-features = false }
 # Properties that hold for any input, for the functions that read what an Arr,
 # a source or an operator wrote: folders, folded values, stamps.
 proptest = "1"
