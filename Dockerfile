@@ -16,7 +16,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------- backend
-FROM rust:1.100.0-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 AS backend-builder
+FROM rust:1.100.1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS backend-builder
 RUN apk add --no-cache musl-dev
 # The RUN below pipes, and without this the right-hand side's exit code masks
 # a failing check on the left.

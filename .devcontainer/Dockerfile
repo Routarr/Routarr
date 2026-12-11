@@ -1,6 +1,6 @@
 # Dev container for Routarr: system tooling only, the source comes through the
 # bind mount. Rust follows rust-toolchain.toml, Node the major CI and the image use.
-FROM rust:1.99.1@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
+FROM rust:1.100.1@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2
 # Without pipefail, a download failing on the left of a pipe goes unnoticed.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # psmisc gives `fuser`, which frontend/e2e/run.sh frees its ports with.
