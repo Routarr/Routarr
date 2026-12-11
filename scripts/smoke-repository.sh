@@ -48,6 +48,8 @@ ok "a key other than the one SECURITY.md prints signs nothing"
 export PACKAGES_GPG_FINGERPRINT="$smoke_key"
 bash "$ROOT/scripts/package-repository.sh" sign "$work/release"
 (cd "$work/release" && sha256sum --quiet -c SHA256SUMS) || fail "SHA256SUMS does not match"
+renamed=$(find "$work/release" -name '*~*')
+[ -z "$renamed" ] || fail "GitHub would serve these under other names than SHA256SUMS lists: $renamed"
 
 debs=("$work"/release/*.deb)
 version="$(dpkg-deb -f "${debs[0]}" Version)"
