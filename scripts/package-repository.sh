@@ -36,8 +36,13 @@ expected="${PACKAGES_GPG_FINGERPRINT:-$(grep -xE '[0-9A-F]{40}' "$ROOT/SECURITY.
 signing=(gpg --batch --yes --pinentry-mode loopback --passphrase-file "$passphrase" -u "$fingerprint")
 
 sign() {
-  local dir=$1 file
+  local dir=$1 file name
   local rpmdb
+  # GitHub serves an asset with `.` in place of `~`, so the sums name each file as it downloads.
+  for file in "$dir"/*; do
+    name=$(basename "$file")
+    [[ $name == *~* ]] && mv "$file" "$dir/${name//\~/.}"
+  done
   rpmdb="$(mktemp -d)"
   gpg --batch --armor --export "$fingerprint" >"$rpmdb/key.asc"
   rpm --dbpath "$rpmdb" --import "$rpmdb/key.asc"
@@ -59,6 +64,14 @@ sign() {
 # The minor line `0.3` of a file named by its version 0.3.1, deb or rpm alike.
 minor_of() { sed -E 's/^routarr[-_]([0-9]+\.[0-9]+)\..*/\1/' <<<"$1"; }
 
+# Read inside the package: a pre-release's file name has lost its `~` on the release page.
+version_of() {
+  case "$1" in
+    *.deb) dpkg-deb -f "$1" Version ;;
+    *.rpm) rpm -qp --queryformat '%{VERSION}' "$1" 2>/dev/null ;;
+  esac
+}
+
 build() {
   local packages=$1 out=$2 url=${3:-https://packages.routarr.app}
   local file minor suite
@@ -68,9 +81,8 @@ build() {
   local minors=()
   for file in "$packages"/*.deb "$packages"/*.rpm; do
     [ -e "$file" ] || continue
-    case "$(basename "$file")" in
-      *~*) echo "a pre-release has no place in a repository: $file" >&2; exit 1 ;;
-    esac
+    [[ $(version_of "$file") != *~* ]] ||
+      { echo "a pre-release has no place in a repository: $file" >&2; exit 1; }
     minors+=("$(minor_of "$(basename "$file")")")
   done
   [ ${#minors[@]} -gt 0 ] || { echo "no package in $packages" >&2; exit 1; }
