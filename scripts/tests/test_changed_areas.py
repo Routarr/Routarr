@@ -31,6 +31,8 @@ FILES = [
     "LICENSES/MIT-musl.txt",
     "scripts/smoke-package.sh",
     "scripts/install-nfpm.sh",
+    "scripts/package-repository.sh",
+    "scripts/smoke-repository.sh",
 ]
 
 
@@ -55,11 +57,13 @@ class ChangedAreas(unittest.TestCase):
         self.base = git(self.folder, "rev-parse", "HEAD").strip()
 
     def areas(self, *changed: str, base: str | None = None) -> dict[str, bool]:
+        # Against the commit before this change, so a loop's earlier changes wake nothing here.
+        before = git(self.folder, "rev-parse", "HEAD").strip()
         for name in changed:
             Path(self.folder, name).write_text("two\n")
         git(self.folder, "commit", "-qam", "change")
         answer = subprocess.run(
-            ["bash", str(SCRIPTS / "changed-areas.sh"), base or self.base, "HEAD"],
+            ["bash", str(SCRIPTS / "changed-areas.sh"), base or before, "HEAD"],
             cwd=self.folder, capture_output=True, text=True, check=True,
         ).stdout
         return {key: value == "true" for key, value in
@@ -113,7 +117,8 @@ class ChangedAreas(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(self.woken(source), ["image"])
         # The backend job runs the checks under `scripts/`, so a script wakes it as well.
-        for source in ("scripts/smoke-package.sh", "scripts/install-nfpm.sh"):
+        for source in ("scripts/smoke-package.sh", "scripts/install-nfpm.sh",
+                       "scripts/package-repository.sh", "scripts/smoke-repository.sh"):
             with self.subTest(source=source):
                 self.assertEqual(self.woken(source), ["backend", "image"])
 
