@@ -11,6 +11,7 @@ The variables it sets are listed and commented in [`backend/.env.example`](backe
 - [Upgrading](#upgrading)
 - [Backups and restore](#backups-and-restore)
 - [Install notes](#install-notes)
+- [Without Docker](#without-docker)
 - [On Windows](#on-windows)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [Sign-in modes](#sign-in-modes)
@@ -108,6 +109,87 @@ To restore an archive:
 - **No media folder.** Routarr asks Radarr and Sonarr to move the files and reads none of them, so
   it mounts nothing but `config/`. Its `/config` has nothing to do with the `/data` media folder the
   TRaSH guides set up for the Arrs.
+
+## Without Docker
+
+Each release also ships a deb, an rpm and a tarball for 64-bit Linux, `amd64` and `arm64`, with
+the very binary the image runs: static, it depends on no library of the system.
+
+**From the repositories**, which `apt upgrade` and `dnf upgrade` follow. Each minor line has its
+own, as the image has its `X.Y` tag: before 1.0 a minor release may break a setting, so the line
+is changed by hand, release notes read. `stable` follows the newest line, as `latest` does.
+
+On Debian and Ubuntu, where the service starts at once:
+
+```bash
+curl -fsSL https://packages.routarr.app/routarr.asc |
+  sudo gpg --dearmor -o /usr/share/keyrings/routarr.gpg
+echo "deb [signed-by=/usr/share/keyrings/routarr.gpg] https://packages.routarr.app/apt 0.3 main" |
+  sudo tee /etc/apt/sources.list.d/routarr.list
+sudo apt update && sudo apt install routarr
+```
+
+On Fedora, RHEL and their rebuilds, which leave a new service off:
+
+```bash
+sudo curl -fsSL -o /etc/yum.repos.d/routarr.repo \
+  https://packages.routarr.app/rpm/routarr-0.3.repo
+sudo dnf install routarr && sudo systemctl enable --now routarr
+```
+
+Then `sudo -u routarr cat /var/lib/routarr/routarr.api_key` prints the key the first visit asks
+for. The key that signs the repositories and the rpm has the fingerprint SECURITY.md gives.
+
+**From a release's files**, the same packages without the updates:
+`sudo apt install ./routarr_<version>-1_amd64.deb`, or
+`sudo dnf install ./routarr-<version>-1.x86_64.rpm`.
+
+- **Where things are.** The service `routarr` runs as the system user `routarr`. Its library, its
+  keys and its backups are in `/var/lib/routarr`, its settings in `/etc/routarr/routarr.env`, which
+  an upgrade keeps: change a line there, then `sudo systemctl restart routarr`. The log is
+  `journalctl -u routarr`.
+- **A command by hand** runs as that user, and reads the same settings from anywhere:
+  `sudo -u routarr routarr reset-account`, `sudo -u routarr routarr restore <archive>` with the
+  service stopped. Run as root, a command is refused: the files it would leave would be root's,
+  and the service could no longer open its library.
+- **The unit is hardened**: it writes `/var/lib/routarr` and nothing else, and sees no home
+  folder. A backup copy folder needs a line of its own, written by `sudo systemctl edit routarr`
+  into a drop-in an upgrade keeps:
+
+  ```ini
+  [Service]
+  ReadWritePaths=/mnt/nas/routarr-backups
+  ```
+
+  with `ProtectHome=no` too when the folder is under `/home`.
+- **Upgrading** is `sudo apt upgrade` or `sudo dnf upgrade`, or installing the newer file: the
+  service restarts on it, and its start archives the library before migrating it, as in the
+  image. **Removing** the package keeps `/var/lib/routarr`. `sudo apt purge routarr` deletes it
+  with the settings.
+
+**From the image**, the library comes along in an archive. Take one with **Back up now** in
+**Settings → Maintenance**, stop the container with `docker compose down`, install the package,
+then, from the folder of the compose file:
+
+```bash
+sudo systemctl stop routarr
+sudo install -o routarr -g routarr -m 600 config/backups/routarr-backup-<date>.zip /var/lib/routarr/
+sudo rm -f /var/lib/routarr/routarr.api_key   # the archive's key comes back in its place
+sudo -u routarr routarr restore /var/lib/routarr/routarr-backup-<date>.zip
+sudo systemctl start routarr
+```
+
+Before the last line, copy the variables the compose file sets, but `ROUTARR_DB_PATH`, into
+`/etc/routarr/routarr.env`. The start applies the archive: the rules, the instances, the account,
+the application keys and the API key are the image's. An encrypted archive asks for its
+passphrase. Delete the archive copied into `/var/lib/routarr` once the library opens.
+
+**From the tarball**, on any distribution: unpack it anywhere and start `./routarr` from its
+folder, with `ROUTARR_DB_PATH` naming the database's whole path, such as
+`ROUTARR_DB_PATH=/srv/routarr/routarr.db ./routarr`. The binary finds the interface beside itself.
+Started from `/` by a service manager, a relative database path is refused, naming the variable.
+A unit of your own can start from [the package's](packaging/linux/routarr.service): Routarr tells
+systemd when it serves (`Type=notify`), and a configuration it refuses ends it with the status 78.
 
 ## On Windows
 
