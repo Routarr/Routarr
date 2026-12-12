@@ -1325,3 +1325,18 @@ pub(crate) fn disk_low_message(free: u64, replaced: Option<u64>, localizer: &Loc
         None => localizer.translate("WarnDataDiskLow", &[("free", &bytes(free))]),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_arr_is_named_by_its_kind_and_by_the_instance_when_there_is_one() {
+        let en = Localizer::new("en");
+        let named = below_version(&en, "radarr", Some("Films"), "4.1.0.6175").unwrap();
+        assert!(named.starts_with("Films runs Radarr 4.1.0.6175, older than 4.2"), "{named}");
+        let tested = below_version(&en, "radarr", None, "4.1.0.6175").unwrap();
+        assert!(tested.starts_with("Radarr 4.1.0.6175 is older than 4.2"), "{tested}");
+        assert_eq!(below_version(&en, "radarr", Some("Films"), "4.2.0.6370"), None);
+    }
+}

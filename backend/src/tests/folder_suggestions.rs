@@ -71,6 +71,28 @@ async fn each_unmapped_folder_is_offered_the_category_its_name_says() {
     assert_eq!(now["/movies/VOSTFR"]["template"]["id"], "foreign-films");
 }
 
+/// A folder named for its media alone holds the whole library, and one naming two families is
+/// the person's to settle: each is said why.
+#[tokio::test]
+async fn the_main_library_and_a_folder_naming_two_families_say_why() {
+    let app = TestApp::new().await;
+    app.execute(&[
+        "INSERT INTO instances (id, name, instance_type, base_url, api_key, enabled)
+         VALUES ('inst-2', 'Sonarr', 'sonarr', 'http://127.0.0.1:1', 'k', 1)",
+        "INSERT INTO root_folders (id, instance_id, arr_id, path, accessible)
+         VALUES ('rf-tv', 'inst-2', 1, '/tv', 1), ('rf-mixed', 'inst-2', 2, '/tv/kids-anime', 1)",
+    ])
+    .await;
+
+    let offered = suggestions_by_path(&app).await;
+    let main = &offered["/tv"];
+    assert_eq!(main["category"], "standard", "{main}");
+    assert!(main["reason"].as_str().unwrap().contains("standard"), "{main}");
+    let mixed = &offered["/tv/kids-anime"];
+    assert_eq!((&mixed["category"], &mixed["choices"]), (&Value::Null, &json!(["kids", "anime"])));
+    assert!(mixed["reason"].as_str().unwrap().contains("several"), "{mixed}");
+}
+
 /// The person already chose for a mapped folder, and a disabled instance routes nothing.
 #[tokio::test]
 async fn a_mapped_folder_or_a_disabled_instance_is_offered_nothing() {
@@ -168,6 +190,8 @@ async fn a_dismissal_holds_through_a_sync_and_goes_with_its_folder() {
     assert_eq!(left, 0, "a dismissal outlived its folder");
 
     let missing = app.put("/api/v1/root-folders/nope/dismissal", json!({})).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    let missing = app.delete("/api/v1/root-folders/nope/dismissal").await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }
 
