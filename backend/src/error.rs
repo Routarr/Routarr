@@ -504,6 +504,7 @@ pub type AppResult<T> = Result<T, AppError>;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     /// systemd's `RestartPreventExitStatus=78` stops a restart loop on this status alone.
     #[test]
@@ -568,8 +569,15 @@ mod tests {
         assert_eq!(english(429, Upstream::QuotaSpent, ""), "OMDb allows no more requests today");
 
         let french = crate::localization::Localizer::new("fr");
-        for (status, kind, message) in [
+        let (mut sentences, mut keys) = (HashSet::new(), HashSet::new());
+        let kinds = [
+            (0, Upstream::Transport(Transport::NameUnresolved), ""),
+            (0, Upstream::Transport(Transport::Unreachable), ""),
             (0, Upstream::Transport(Transport::TimedOut), ""),
+            (0, Upstream::Transport(Transport::HandshakeFailed), ""),
+            (0, Upstream::Transport(Transport::NotHttp), ""),
+            (0, Upstream::Transport(Transport::RedirectLoop), ""),
+            (0, Upstream::Transport(Transport::MetadataAddress), ""),
             (0, Upstream::Transport(Transport::Failed), "connection reset"),
             (0, Upstream::Unreadable, "expected value"),
             (0, Upstream::TooLarge, "16 MiB"),
@@ -581,12 +589,19 @@ mod tests {
             (429, Upstream::QuotaSpent, ""),
             (0, Upstream::NotListed, "the path did not change"),
             (0, Upstream::SourceUnseen, "/movies/standard/Totoro"),
-        ] {
-            let told = told_external("OMDb", status, &kind, message);
+        ];
+        for (status, kind, message) in &kinds {
+            let said = describe_external("OMDb", *status, kind, message);
+            assert!(said.starts_with("OMDb") && !said.ends_with(": "), "{kind:?}: {said}");
+            sentences.insert(said);
+            let told = told_external("OMDb", *status, kind, message);
             let english = crate::localization::Localizer::new("en");
             assert_ne!(english.translate(&told.key, &[]), told.key, "{kind:?}: en.json lacks it");
             assert!(told.render(&french).contains("OMDb"), "{kind:?}: {told:?}");
+            keys.insert(told.key);
         }
+        assert_eq!(sentences.len(), kinds.len(), "two kinds read alike in English: {sentences:?}");
+        assert_eq!(keys.len(), kinds.len(), "two kinds share a key: {keys:?}");
     }
 
     #[tokio::test]

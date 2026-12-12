@@ -328,6 +328,25 @@ async fn the_token_is_shown_once_and_only_its_hash_is_kept() {
     let listed = listed.assert_ok().to_string();
     assert!(!listed.contains(secret), "the list gave the secret again: {listed}");
     assert!(listed.contains("\"scopes\":[\"operate\"]"), "{listed}");
+    let path = format!("/api/v1/applications/{}", key_id(&token));
+    let one = send(&app, "GET", &path, None, None).await;
+    let one = one.assert_ok();
+    assert_eq!(one["name"], "n8n");
+    assert!(!one.to_string().contains(secret), "the key read alone gave the secret: {one}");
+    let unknown = send(&app, "GET", "/api/v1/applications/unknown", None, None).await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+
+    // A key just made, printed in a log line or a failed assertion, names its application alone.
+    let new = crate::services::applications::NewApplication {
+        name: "printed".into(),
+        scopes: Vec::new(),
+        may_confirm: Vec::new(),
+        may_move_files: false,
+        expires_in_days: None,
+    };
+    let minted = crate::services::applications::create(&app.state, new, None).await.unwrap();
+    let printed = format!("{minted:?}");
+    assert!(printed.contains("printed") && !printed.contains(&minted.token), "{printed}");
 
     let stored: String = sqlx::query_scalar("SELECT secret_hash FROM api_keys")
         .fetch_one(&app.state.pool)

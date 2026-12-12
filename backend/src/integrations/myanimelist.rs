@@ -231,6 +231,13 @@ fn rating_code(rating: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_printed_client_leaves_its_client_id_out() {
+        let client = MyAnimeListClient::new(Client::new(), "client-id-0f3a", "https://mal.example");
+        let printed = format!("{client:?}");
+        assert!(printed.contains("mal.example") && !printed.contains("0f3a"), "{printed}");
+    }
+
     /// A captured-shape `/anime/{id}` answer: one `genres` list mixing a genre, a theme, a
     /// demographic and an explicit genre, and a rating as the API writes it.
     #[test]

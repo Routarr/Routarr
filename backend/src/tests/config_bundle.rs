@@ -379,6 +379,68 @@ async fn what_names_an_instance_not_here_is_skipped_and_said() {
     assert_eq!(target.count("SELECT COUNT(*) FROM rule_tests").await, 0);
 }
 
+/// What a bundle cannot restore is left out and each one named, the rest landing: a refused rule
+/// keeps the rules in place, and a bad destination, a missing category, a title not synced yet
+/// and a rule test that lost its instance or its title are each said apart.
+#[tokio::test]
+async fn what_a_bundle_cannot_restore_is_said_one_by_one() {
+    let app = configured().await;
+    let mut bundle = export(&app).await;
+    bundle["rules"] = serde_json::json!([{
+        "name": "Empty", "media_type": "movie", "target_category": "kids", "conditions": []
+    }]);
+    bundle["root_folders"] = serde_json::json!([
+        { "instance_name": "Radarr", "path": "movies/relative", "declared": true },
+        { "instance_name": "Radarr", "path": "/movies/anime/ghost", "category": "ghost",
+          "declared": true },
+    ]);
+    bundle["overrides"] = serde_json::json!([{
+        "media_title": "Spirited Away", "media_type": "movie", "tmdb_id": 129,
+        "target_category": "kids"
+    }]);
+    let pinned = bundle["rule_tests"][0].clone();
+    let variant = |name: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let mut test = pinned.clone();
+        test["name"] = name.into();
+        change(&mut test);
+        test
+    };
+    bundle["rule_tests"] = serde_json::json!([
+        variant("Lost", &|test| test["instance_name"] = serde_json::Value::Null),
+        variant("Ghost", &|test| test["expected_category"] = "ghost".into()),
+        variant("Unread", &|test| test["media"] = "not a title".into()),
+        variant("Music", &|test| test["media"]["media_type"] = "music".into()),
+    ]);
+
+    let request = serde_json::json!({ "bundle": bundle, "replace_rules": true });
+    let report = app.post("/api/v1/config/import", request).await.assert_ok().clone();
+
+    let skipped = report["skipped"].to_string();
+    for said in [
+        "Rule 'Empty': ",
+        "No rule could be restored, so the rules in place are kept.",
+        "Destination 'movies/relative' on 'Radarr': ",
+        "Root folder '/movies/anime/ghost' for 'ghost' on 'Radarr': that category does not exist.",
+        "Exception for 'Spirited Away' to 'kids': that title is not in the library yet.",
+        "Rule test 'Lost': the instance that held its title is gone",
+        "Rule test 'Ghost': the category 'ghost' it expects does not exist.",
+        "Rule test 'Unread': the title it pinned cannot be read.",
+        "Rule test 'Music': the title it pinned cannot be read.",
+    ] {
+        assert!(skipped.contains(said), "{said} missing from {skipped}");
+    }
+    assert_eq!((report["rules"].clone(), report["rule_tests"].clone()), (0.into(), 0.into()));
+    assert_eq!(app.count("SELECT COUNT(*) FROM rules").await, 1, "the rules in place went");
+    // The destination is declared all the same, its category left for the person to pick.
+    let declared: Option<String> = sqlx::query_scalar(
+        "SELECT category FROM root_folders WHERE path = '/movies/anime/ghost' AND origin = 'declared'",
+    )
+    .fetch_one(&app.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(declared, None);
+}
+
 /// One rule tells two instance names apart, case beyond ASCII and spaces aside: a bundle
 /// naming the instance otherwise maps its folder, pins its title and scopes its rule there.
 #[tokio::test]

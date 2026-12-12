@@ -691,4 +691,13 @@ mod tests {
         .unwrap();
         assert!(other.open(&sealed).is_err());
     }
+
+    #[test]
+    fn a_seal_that_opens_to_bytes_no_text_holds_is_an_error() {
+        let sb = boxed();
+        let nonce = [7u8; NONCE_LEN];
+        let ciphertext = sb.cipher.encrypt(&Nonce::from(nonce), &[0xff, 0xfe][..]).unwrap();
+        let stored = format!("{}{}", sb.prefix, B64.encode([&nonce[..], &ciphertext].concat()));
+        assert!(matches!(sb.open(&stored), Err(AppError::Internal(_))), "{stored}");
+    }
 }

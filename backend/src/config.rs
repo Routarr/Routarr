@@ -1402,7 +1402,20 @@ mod tests {
     #[test]
     fn a_value_not_understood_is_said_rather_than_swallowed() {
         assert_eq!(AuthMode::parse("nome"), (AuthMode::ApiKey, true));
-        assert_eq!(AuthMode::parse("oidc"), (AuthMode::Oidc, false));
+        for (raw, mode) in [
+            ("oidc", AuthMode::Oidc),
+            ("OpenID", AuthMode::Oidc),
+            ("forms", AuthMode::Forms),
+            ("form", AuthMode::Forms),
+            ("api_key", AuthMode::ApiKey),
+        ] {
+            assert_eq!(AuthMode::parse(raw), (mode, false), "{raw}");
+        }
+        for mode in
+            [AuthMode::None, AuthMode::ApiKey, AuthMode::Forms, AuthMode::Oidc, AuthMode::External]
+        {
+            assert_eq!(AuthMode::parse(mode.as_str()), (mode, false), "{}", mode.as_str());
+        }
         assert_eq!(log_level_from("warning"), ("warn".to_string(), false));
         assert_eq!(log_level_from("DEBUG"), ("debug".to_string(), false));
         assert_eq!(log_level_from("verbose"), ("info".to_string(), true));
@@ -1411,6 +1424,26 @@ mod tests {
         assert_eq!(concurrency_from(100), (16, true));
         assert_eq!(concurrency_from(0), (1, true));
         assert_eq!(concurrency_from(4), (4, false));
+
+        let misspelt = |key: &str| {
+            let value = match key {
+                "ROUTARR_AUTH" => "nome",
+                "ROUTARR_METADATA_CONCURRENCY" => "100",
+                "ROUTARR_LOG_LEVEL" => "verbose",
+                "ROUTARR_LOG_FORMAT" => "pretty",
+                _ => return None,
+            };
+            Some(value.to_string())
+        };
+        let notes = Config::from_lookup(&misspelt).unwrap().startup_notes;
+        for variable in [
+            "ROUTARR_AUTH",
+            "ROUTARR_METADATA_CONCURRENCY",
+            "ROUTARR_LOG_LEVEL",
+            "ROUTARR_LOG_FORMAT",
+        ] {
+            assert!(notes.iter().any(|note| note.starts_with(variable)), "{variable}: {notes:?}");
+        }
     }
 
     #[test]

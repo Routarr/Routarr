@@ -83,6 +83,26 @@ async fn an_unknown_api_path_is_a_json_404_not_the_index() {
     }
 }
 
+/// A screen's address answers the page to a read alone: a write there is refused with the
+/// methods it takes, never answered with the page.
+#[tokio::test]
+async fn a_write_to_a_screens_address_is_refused_with_what_it_allows() {
+    use axum::body::Body;
+    use axum::http::Request;
+
+    let dir = super::TempDir::new("page-writes");
+    std::fs::write(dir.join("index.html"), "<html><head></head><body>app</body></html>").unwrap();
+    let mut config = Config::for_tests();
+    config.frontend_dir = dir.to_path_buf();
+    let app = serving(config).await;
+
+    let read = app.send_raw(Request::get("/rules").body(Body::empty()).unwrap()).await;
+    assert_eq!(read.status(), StatusCode::OK);
+    let written = app.send_raw(Request::post("/rules").body(Body::empty()).unwrap()).await;
+    assert_eq!(written.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(written.headers()[axum::http::header::ALLOW], "GET,HEAD");
+}
+
 async fn status_of(app: &TestApp, path: &str) -> StatusCode {
     app.raw(path).await.status()
 }
