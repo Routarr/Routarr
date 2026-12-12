@@ -195,6 +195,23 @@ mod tests {
         assert!(written.parse::<jiff::Timestamp>().is_ok() && !written.ends_with('Z'), "{written}");
     }
 
+    /// Recorded once the span exists, a value a caller sent is escaped as its first fields are.
+    #[test]
+    fn a_field_recorded_on_a_span_later_cannot_start_a_line() {
+        let capture = crate::tests::LogCapture::default();
+        tracing::dispatcher::with_default(&capture.as_the_process_logs(), || {
+            let empty = tracing::field::Empty;
+            let span = tracing::info_span!("request", caller = empty, status = empty);
+            span.record("caller", tracing::field::display("evil\r\nFAKE LINE"));
+            span.record("status", 200);
+            let _entered = span.enter();
+            tracing::info!("answered");
+        });
+        let log = capture.contents();
+        assert_eq!(log.lines().count(), 1, "{log}");
+        assert!(log.contains(r"caller=evil\r\nFAKE LINE status=200"), "{log}");
+    }
+
     #[test]
     fn a_log_file_moves_aside_before_it_passes_its_limit_and_keeps_its_last_files() {
         let dir = std::env::temp_dir().join(format!("routarr-log-{}", std::process::id()));

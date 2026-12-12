@@ -727,6 +727,10 @@ async fn a_secret_that_cannot_be_opened_sends_nothing_and_says_so() {
     assert!(receiver.deliveries().is_empty(), "an unsigned message went out");
     let status = app.get("/api/v1/notifications/webhook-secret").await;
     assert_eq!(status.assert_ok()["readable"], false, "{:?}", status.json);
+    // The test message from Settings says why too.
+    let tested = app.post("/api/v1/notifications/test", serde_json::json!({})).await;
+    assert_eq!(tested.assert_status(StatusCode::CONFLICT)["reason"], "secret_unreadable");
+    assert!(receiver.deliveries().is_empty(), "the test message went out unsigned");
 
     // A secret made afterwards replaces it, and the messages go out signed.
     let minted = app.post("/api/v1/notifications/webhook-secret", serde_json::json!({})).await;

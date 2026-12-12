@@ -16,7 +16,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------- backend
-FROM rust:1.99.1-alpine@sha256:557a94c82b485a14b569120e00867267108c734efe33f10cc31ca0cd5dd1eca9 AS backend-builder
+FROM rust:1.100.1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS backend-builder
 RUN apk add --no-cache musl-dev
 # The RUN below pipes, and without this the right-hand side's exit code masks
 # a failing check on the left.
@@ -85,7 +85,7 @@ COPY --from=frontend-builder /app/frontend/dist/third-party-notices.txt packages
 RUN cat crates-notices.txt packages-notices.txt > third-party-notices.txt
 
 # ---------------------------------------------------------------- runtime
-FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a AS runner
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runner
 # reqwest verifies TLS against the platform's trust store: without `ca-certificates` every
 # metadata source and every Arr over HTTPS fails. A homelab CA is mounted beside it, both named in
 # SSL_CERT_DIR: the read-only root leaves update-ca-certificates nothing it may write.

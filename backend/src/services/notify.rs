@@ -1160,6 +1160,7 @@ mod receivers {
     #[test]
     fn a_format_named_in_settings_wins_over_the_address() {
         assert_eq!(Format::of("gotify", "https://ntfy.sh/routarr"), Format::Gotify);
+        assert_eq!(Format::of("discord", "https://push.example.org/routarr"), Format::Discord);
         assert_eq!(Format::of("json", "https://discord.com/api/webhooks/1/a"), Format::Json);
         assert_eq!(Format::of("ntfy", "https://push.example.org/routarr"), Format::Ntfy);
         assert_eq!(Format::of("apprise", "https://apprise.example.org/notify/k"), Format::Apprise);

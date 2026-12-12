@@ -451,6 +451,11 @@ async fn a_language_is_stored_as_its_code_and_one_naming_none_is_refused() {
     let refused = app.post("/api/v1/rules/templates/foreign-films/import", unknown).await;
     let refused = refused.assert_status(StatusCode::BAD_REQUEST);
     assert!(refused.to_string().contains("klingon"), "{refused}");
+    // Blanks alone name no language, and are refused where no list at all takes the household's.
+    let blank = json!({ "languages": [" ", ""] });
+    let refused = app.post("/api/v1/rules/templates/foreign-films/import", blank).await;
+    let refused = refused.assert_status(StatusCode::BAD_REQUEST);
+    assert!(refused.to_string().contains("at least one language"), "{refused}");
 
     let added = add(&app, "foreign-films", json!({ "languages": ["FRA"] })).await;
     let conditions = &added["rules"][0]["conditions"];

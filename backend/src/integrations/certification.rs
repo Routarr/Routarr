@@ -95,7 +95,11 @@ mod tests {
     fn a_letter_code_is_named_only_where_the_systems_agree() {
         assert!(matches!(meaning("U", None), Some(Meaning::AllAges)));
         assert!(matches!(meaning("tv-pg", None), Some(Meaning::Guidance)));
-        assert!(matches!(meaning("TV-MA", None), Some(Meaning::From(17))));
+        for (code, age) in
+            [("TV-Y7", 7), ("PG-13", 13), ("TV-14", 14), ("TV-MA", 17), ("12A", 12), ("15A", 15)]
+        {
+            assert_eq!(meaning(code, None), Some(Meaning::From(age)), "{code}");
+        }
         // Fifteen-and-over in Australia, something else in the United States.
         assert!(meaning("M", None).is_none());
         // Seventeen-and-over with an adult in the United States, eighteen in
@@ -109,8 +113,16 @@ mod tests {
         assert!(matches!(meaning("R+", None), Some(Meaning::From(17))));
         assert!(matches!(meaning("Rx", None), Some(Meaning::From(18))));
         assert!(matches!(meaning("R", Some(MAL)), Some(Meaning::From(17))));
-        assert_eq!(mal_words("R+"), Some("CertMalRPlus"));
-        assert_eq!(mal_words("PG-13"), Some("CertMalPg13"));
+        for (code, key) in [
+            ("G", "CertMalG"),
+            ("pg", "CertMalPg"),
+            ("PG-13", "CertMalPg13"),
+            ("R", "CertMalR"),
+            ("R+", "CertMalRPlus"),
+            ("Rx", "CertMalRx"),
+        ] {
+            assert_eq!(mal_words(code), Some(key), "{code}");
+        }
         assert_eq!(mal_words("TV-14"), None);
     }
 
