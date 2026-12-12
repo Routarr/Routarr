@@ -146,30 +146,28 @@ def main() -> int:
     # --- Node ---------------------------------------------------------------
     # Major only, everywhere: the dev container pins a full release to verify
     # its tarball, but every other copy names the major alone. The CI workflow
-    # holds several sightings on its own.
-    ci = read(".github/workflows/ci.yml")
-    # Quoted or not, as YAML reads both alike. A line read as nothing would
-    # leave CI out of the comparison while the check still passed.
-    declared = re.findall(r"^\s*node-version:\s*(.+?)\s*$", ci, re.MULTILINE)
-    read_back = [re.match(r"""['"]?(\d+)\b""", value) for value in declared]
-    ci_versions = sorted({match.group(1) for match in read_back if match})
-    unreadable = [value for value, match in zip(declared, read_back) if not match]
+    # holds several sightings on its own, and the release builds Windows's.
     node = [
         find("Dockerfile", r"^FROM node:(\d+)-alpine@sha256:[0-9a-f]{64}"),
         find(".devcontainer/Dockerfile", r"^ARG NODE_VERSION=(\d+)\."),
         find("site/.node-version", r"^(\d+)"),
     ]
-    if not declared or unreadable:
-        failures.append(
-            "The CI workflow's Node version cannot be read: "
-            + (", ".join(unreadable) if unreadable else "no node-version line")
-        )
-    elif len(ci_versions) > 1:
-        failures.append(
-            f"The CI workflow asks for several Node versions: {', '.join(ci_versions)}"
-        )
-    elif ci_versions:
-        node.append((".github/workflows/ci.yml", ci_versions[0]))
+    for workflow in (".github/workflows/ci.yml", ".github/workflows/release.yml"):
+        # Quoted or not, as YAML reads both alike. A line read as nothing would
+        # leave the workflow out of the comparison while the check still passed.
+        declared = re.findall(r"^\s*node-version:\s*(.+?)\s*$", read(workflow), re.MULTILINE)
+        read_back = [re.match(r"""['"]?(\d+)\b""", value) for value in declared]
+        versions = sorted({match.group(1) for match in read_back if match})
+        unreadable = [value for value, match in zip(declared, read_back) if not match]
+        if not declared or unreadable:
+            failures.append(
+                f"The Node version of {workflow} cannot be read: "
+                + (", ".join(unreadable) if unreadable else "no node-version line")
+            )
+        elif len(versions) > 1:
+            failures.append(f"{workflow} asks for several Node versions: {', '.join(versions)}")
+        else:
+            node.append((workflow, versions[0]))
     failures += agree("The Node major version", node)
 
     # --- Playwright -----------------------------------------------------------
@@ -246,8 +244,20 @@ def main() -> int:
                 find("Dockerfile", rf"^ARG CARGO_ABOUT_{suffix}$"),
                 find(".devcontainer/Dockerfile", rf"^ARG CARGO_ABOUT_{suffix}$"),
             ]
-            + ([find(".github/workflows/ci.yml", r"^\s*tool:\s*cargo-about@([\d.]+)$")] if label == "version" else []),
+            + (
+                find_all(".github/workflows/ci.yml", r"^\s*tool:\s*cargo-about@([\d.]+)$")
+                + find_all(".github/workflows/release.yml", r"^\s*tool:\s*cargo-about@([\d.]+)$")
+                if label == "version" else []
+            ),
         )
+    # The release builds the Windows binary with the `cargo auditable` the image installs.
+    failures += agree(
+        "The cargo-auditable version",
+        [
+            find("Dockerfile", r"^ARG CARGO_AUDITABLE_VERSION=([\d.]+)$"),
+            find(".github/workflows/release.yml", r"^\s*tool:\s*cargo-auditable@([\d.]+)$"),
+        ],
+    )
 
     # BuildKit runs every image build. Each `setup-buildx-action` names it by
     # digest, and Dependabot reads none of them.
@@ -381,7 +391,7 @@ def main() -> int:
     print(
         f"check-versions: Routarr {product[1] if product else '?'}, Rust "
         f"{channel[1] if channel else '?'} and Node "
-        f"{ci_versions[0] if ci_versions else '?'} agree everywhere they are written"
+        f"{node[0][1] if node[0] else '?'} agree everywhere they are written"
     )
     return 0
 
