@@ -1700,6 +1700,18 @@ async fn rotating_refuses_the_old_key_from_the_very_next_request() {
     // No restart in between: the router and the state are the same objects.
     assert_eq!(get_with_key(&app, "/api/v1/status", "first").await, StatusCode::UNAUTHORIZED);
     assert_eq!(get_with_key(&app, "/api/v1/status", &minted).await, StatusCode::OK);
+
+    // A script sending the key in a header has nothing more to prove, and may send no body.
+    let bare = Request::post("/api/v1/auth/api-key").header("x-api-key", &minted);
+    let bare = app.send(bare.body(Body::empty()).unwrap()).await;
+    let again = bare.assert_ok()["api_key"].as_str().unwrap().to_string();
+    // A body the route does not read is refused, never taken for no proof at all.
+    let foreign = Request::post("/api/v1/auth/api-key")
+        .header("x-api-key", &again)
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .body(Body::from(r#"{ "password": "first" }"#))
+        .unwrap();
+    app.send(foreign).await.assert_status(StatusCode::BAD_REQUEST);
 }
 
 /// It has to survive the restart too, or the rotation is undone by the next

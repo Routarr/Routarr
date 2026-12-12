@@ -296,5 +296,11 @@ mod tests {
             read(&["decrypt-backup", "a.zip", "out.zip"]),
             Ok(Invocation::DecryptBackup(Some("a.zip".into()), Some("out.zip".into())))
         );
+        // Read without both, so the command itself can say what it lacks.
+        assert_eq!(read(&["decrypt-backup"]), Ok(Invocation::DecryptBackup(None, None)));
+        assert_eq!(
+            read(&["decrypt-backup", "a.zip"]),
+            Ok(Invocation::DecryptBackup(Some("a.zip".into()), None))
+        );
     }
 }

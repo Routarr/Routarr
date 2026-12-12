@@ -120,6 +120,22 @@ async fn a_copy_folder_on_the_data_disk_is_said_to_share_it() {
     assert_eq!(listed["copy"]["same_disk"], true, "{listed}");
 }
 
+/// The card follows the newest copy task: one under way reads as running, not as the copy that
+/// last ended well, whose time it still gives.
+#[tokio::test]
+async fn a_copy_under_way_is_shown_running() {
+    let (app, _data, _copies) = app_copying("running", true).await;
+    app.execute(&["INSERT INTO jobs (id, kind, status, started_at, finished_at)
+         VALUES ('copied', 'backup_copy', 'success', '2026-12-01 03:00:00', '2026-12-01 03:01:00'),
+                ('copying', 'backup_copy', 'running', '2026-12-02 03:00:00', NULL)"])
+        .await;
+
+    let listed = app.get("/api/v1/backups").await;
+    let copy = &listed.assert_ok()["copy"];
+    assert_eq!(copy["state"], "running", "{copy}");
+    assert!(copy["copied_at"].as_str().is_some_and(|at| at.starts_with("2026-12-01")), "{copy}");
+}
+
 #[tokio::test]
 async fn without_a_copy_folder_nothing_is_copied_or_shown() {
     let (app, _data) = app_with_files("copy-none").await;

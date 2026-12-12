@@ -317,6 +317,11 @@ mod tests {
             command("RefreshSeries", "started", json!({ "seriesIds": [10], "isNewSeries": true })),
             command("RescanSeries", "queued", json!({ "seriesId": 10 })),
             command("MoveMovie", "started", json!({ "movieId": 10, "destinationPath": "/m/a" })),
+            command(
+                "BulkMoveMovie",
+                "started",
+                json!({ "movies": [{ "movieId": 3 }, { "movieId": 10 }] }),
+            ),
             command("BulkMoveSeries", "queued", json!({ "series": [{ "seriesId": 10 }] })),
         ];
         for held in &holding {

@@ -459,8 +459,12 @@ async fn a_disabled_instance_is_not_synced_by_hand() {
 
     app.execute(&["UPDATE instances SET enabled = 0 WHERE id = 'inst-1'"]).await;
     let refused = app.post("/api/v1/instances/inst-1/sync", serde_json::json!({})).await;
-
     assert_eq!(refused.assert_status(StatusCode::CONFLICT)["reason"], "instance_disabled");
+    // The sync that removes what the Arr stopped reporting is one too.
+    let refused =
+        app.post("/api/v1/instances/inst-1/remove-missing", serde_json::json!(null)).await;
+    assert_eq!(refused.assert_status(StatusCode::CONFLICT)["reason"], "instance_disabled");
+
     assert_eq!(arr.recorded().reads.len(), reads, "the disabled instance was read");
 }
 
@@ -1543,6 +1547,8 @@ async fn a_title_already_where_its_rule_sends_it_is_classified() {
 
     assert_eq!(listed("/api/v1/library?unmatched=true").await.0, ["m-2"]);
     assert_eq!(listed("/api/v1/library?category=anime").await.0, ["m-1"]);
+    assert_eq!(listed("/api/v1/library?media_type=series").await.0, Vec::<String>::new());
+    assert_eq!(listed("/api/v1/library?media_type=movie").await.0.len(), 2);
     let (_, all) = listed("/api/v1/library").await;
     let totoro = all["data"].as_array().unwrap().iter().find(|item| item["id"] == "m-1").unwrap();
     assert_eq!(totoro["computed_category"], "anime");
@@ -1719,6 +1725,27 @@ async fn conflicts_report_unmapped_categories() {
     let conflicts = app.get("/api/v1/root-folders/conflicts").await;
     let conflicts = conflicts.assert_ok().as_array().unwrap().clone();
     assert!(conflicts.iter().any(|c| c["kind"] == "unmapped_category"));
+}
+
+/// Categories join by name with no foreign key: a mapping naming one that no longer exists is
+/// said, not followed in silence.
+#[tokio::test]
+async fn a_mapping_to_a_category_that_no_longer_exists_is_reported() {
+    let app = TestApp::new().await;
+    app.seed_library().await;
+    async fn orphaned(app: &TestApp) -> Vec<serde_json::Value> {
+        let conflicts = app.get("/api/v1/root-folders/conflicts").await;
+        let conflicts = conflicts.assert_ok().as_array().unwrap().clone();
+        conflicts.into_iter().filter(|c| c["kind"] == "orphaned_mapping").collect()
+    }
+    assert!(orphaned(&app).await.is_empty());
+
+    app.execute(&["UPDATE root_folders SET category = 'gone' WHERE id = 'rf-2'"]).await;
+
+    let said = orphaned(&app).await;
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0]["category"], "gone");
+    assert!(said[0]["message"].as_str().unwrap().contains("gone"), "{}", said[0]);
 }
 
 /// A movie rule never routes into a Sonarr, and a warning nobody can clear teaches people to
@@ -2785,6 +2812,13 @@ async fn logs_are_listed_newest_first_and_filtered_as_asked() {
     let ids: Vec<&str> =
         reverts["data"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["log-3"]);
+
+    app.execute(&["UPDATE execution_logs SET instance_id = 'inst-2' WHERE id = 'log-2'"]).await;
+    let on_one = app.get("/api/v1/move-log?instance_id=inst-2").await;
+    let on_one = on_one.assert_ok();
+    let ids: Vec<&str> =
+        on_one["data"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["log-2"]);
 
     // The LIKE wildcard is data, not a wildcard.
     let literal = app.get("/api/v1/move-log?search=%25").await;
