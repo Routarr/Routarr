@@ -255,7 +255,7 @@ def main() -> int:
         "The cargo-auditable version",
         [
             find("Dockerfile", r"^ARG CARGO_AUDITABLE_VERSION=([\d.]+)$"),
-            find(".github/workflows/release.yml", r"^\s*tool:\s*cargo-auditable@([\d.]+)$"),
+            *find_all(".github/workflows/release.yml", r"^\s*tool:\s*cargo-auditable@([\d.]+)$"),
         ],
     )
 
