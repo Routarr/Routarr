@@ -629,9 +629,10 @@ impl Config {
         let install = raw_install.as_deref().and_then(Install::parse);
         if let Some(raw) = raw_install.filter(|_| install.is_none()) {
             let variable = "ROUTARR_INSTALL";
+            let known = Install::ALL.map(Install::as_str).join(", ");
             startup_notes.push(format!(
-                "{variable} is '{raw}', neither docker, deb nor rpm: the messages name no \
-                 command of an installation"
+                "{variable} is '{raw}', none of {known}: the messages name no command of an \
+                 installation"
             ));
         }
         let trusted_proxies = non_empty(env, "ROUTARR_TRUSTED_PROXIES")
@@ -1465,8 +1466,11 @@ mod tests {
         let lookup = |key: &str| (key == "ROUTARR_INSTALL").then(|| "tarball".to_string());
         let config = Config::from_lookup(&lookup).unwrap();
         assert_eq!(config.install, None);
-        let said = config.startup_notes.iter().any(|note| note.starts_with("ROUTARR_INSTALL"));
-        assert!(said, "{:?}", config.startup_notes);
+        let note = config.startup_notes.iter().find(|note| note.starts_with("ROUTARR_INSTALL"));
+        let note = note.unwrap_or_else(|| panic!("{:?}", config.startup_notes));
+        for install in Install::ALL {
+            assert!(note.contains(install.as_str()), "{install:?}: {note}");
+        }
     }
 
     #[test]
