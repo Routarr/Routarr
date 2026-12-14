@@ -1,5 +1,5 @@
-//! How Routarr was installed, which the image, the packages and the Windows installer say
-//! through `ROUTARR_INSTALL`. The commands a message names, to read the log or to run a command
+//! How Routarr was installed, which the image, the packages and the Windows and macOS installers
+//! say through `ROUTARR_INSTALL`. The commands a message names, to read the log or to run a command
 //! as the right user, follow it. Unset, a message names no command it cannot know.
 
 use std::sync::OnceLock;
@@ -10,11 +10,12 @@ pub enum Install {
     Deb,
     Rpm,
     Windows,
+    Macos,
 }
 
 impl Install {
     /// Every installation. One missing here is never read from `ROUTARR_INSTALL`.
-    pub const ALL: [Self; 4] = [Self::Docker, Self::Deb, Self::Rpm, Self::Windows];
+    pub const ALL: [Self; 5] = [Self::Docker, Self::Deb, Self::Rpm, Self::Windows, Self::Macos];
 
     /// The installation `ROUTARR_INSTALL` names, in any case, or `None` for a value none sets.
     pub fn parse(raw: &str) -> Option<Self> {
@@ -28,17 +29,20 @@ impl Install {
             Self::Deb => "deb",
             Self::Rpm => "rpm",
             Self::Windows => "windows",
+            Self::Macos => "macos",
         }
     }
 
-    /// Where the server log is read: the command printing it, or the file the Windows service
-    /// writes beside its library. `routarr` is the container name of `docker-compose.yml` and the
+    /// Where the server log is read: the command printing it, or the file the Windows service or
+    /// the macOS daemon writes. `routarr` is the container name of `docker-compose.yml` and the
     /// unit name of the packages.
     pub fn log_command(self) -> &'static str {
         match self {
             Self::Docker => "docker logs routarr",
             Self::Deb | Self::Rpm => "journalctl -u routarr",
             Self::Windows => r"%ProgramData%\Routarr\routarr.log",
+            // The file the plist of `packaging/macos/` names, launchd keeping no journal.
+            Self::Macos => "/Library/Logs/Routarr/routarr.log",
         }
     }
 }
@@ -67,6 +71,7 @@ mod tests {
         }
         assert_eq!(Install::parse(" DEB "), Some(Install::Deb));
         assert_eq!(Install::parse("Windows"), Some(Install::Windows));
+        assert_eq!(Install::parse("macOS"), Some(Install::Macos));
         for unknown in ["", "tarball", "dockerfile", "apt"] {
             assert_eq!(Install::parse(unknown), None, "{unknown}");
         }
@@ -79,5 +84,6 @@ mod tests {
         assert_eq!(Install::Rpm.log_command(), "journalctl -u routarr");
         // The file `service.rs` defaults to, beside the library the installer places there.
         assert_eq!(Install::Windows.log_command(), r"%ProgramData%\Routarr\routarr.log");
+        assert_eq!(Install::Macos.log_command(), "/Library/Logs/Routarr/routarr.log");
     }
 }

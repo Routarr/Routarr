@@ -114,6 +114,8 @@ fn misplaced(
     }
     let example = if cfg!(windows) {
         r"C:\ProgramData\Routarr\routarr.db"
+    } else if cfg!(target_os = "macos") {
+        "/Library/Application Support/Routarr/routarr.db"
     } else {
         "/var/lib/routarr/routarr.db"
     };
@@ -259,6 +261,10 @@ fn unwritable(
             "The data directory {shown} cannot be written ({e}). Run the command from PowerShell \
              as administrator, or give the service's account, NT SERVICE\\Routarr, full control \
              of the folder"
+        ),
+        (ErrorKind::PermissionDenied, Some(Install::Macos)) => format!(
+            "The data directory {shown} cannot be written ({e}). Give it to the user Routarr runs \
+             as: sudo chown -R _routarr:_routarr \"{shown}\""
         ),
         (ErrorKind::PermissionDenied, Some(_)) => format!(
             "The data directory {shown} cannot be written ({e}). Give it to the user Routarr runs \
@@ -524,6 +530,9 @@ fn restore_command(archive: &str, install: Option<Install>) -> String {
         // In PowerShell run as administrator, the only account the data folder lets in.
         Some(Install::Windows) => {
             format!("& \"$env:ProgramFiles\\Routarr\\routarr.exe\" restore {archive}")
+        }
+        Some(Install::Macos) => {
+            format!("sudo -u _routarr /usr/local/routarr/routarr restore {archive}")
         }
         Some(_) => format!("sudo -u routarr routarr restore {archive}"),
         None => format!("routarr restore {archive}"),
@@ -1459,8 +1468,10 @@ mod tests {
         assert!(package.contains("sudo chown -R routarr:routarr /config"), "{package}");
         let windows = said(std::io::ErrorKind::PermissionDenied, Some(Install::Windows));
         assert!(windows.contains(r"NT SERVICE\Routarr") && !windows.contains("chown"), "{windows}");
+        let mac = said(std::io::ErrorKind::PermissionDenied, Some(Install::Macos));
+        assert!(mac.contains(r#"sudo chown -R _routarr:_routarr "/config""#), "{mac}");
         for kind in [std::io::ErrorKind::PermissionDenied, std::io::ErrorKind::ReadOnlyFilesystem] {
-            for native in [None, Some(Install::Deb), Some(Install::Windows)] {
+            for native in [None, Some(Install::Deb), Some(Install::Windows), Some(Install::Macos)] {
                 let told = said(kind, native);
                 assert!(
                     !told.contains("1000") && !told.contains("remove :ro"),
@@ -1481,6 +1492,10 @@ mod tests {
         assert_eq!(
             named(Some(Install::Windows)),
             r#"& "$env:ProgramFiles\Routarr\routarr.exe" restore routarr-0.3.0.zip"#
+        );
+        assert_eq!(
+            named(Some(Install::Macos)),
+            "sudo -u _routarr /usr/local/routarr/routarr restore routarr-0.3.0.zip"
         );
         assert_eq!(named(None), "routarr restore routarr-0.3.0.zip");
     }

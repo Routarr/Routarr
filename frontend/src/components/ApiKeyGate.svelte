@@ -26,6 +26,8 @@
   const PACKAGE_KEY_COMMAND = 'sudo -u routarr cat /var/lib/routarr/routarr.api_key';
   // The data folder of the Windows installer, which only an administrator may read.
   const WINDOWS_KEY_COMMAND = 'Get-Content $env:ProgramData\\Routarr\\routarr.api_key';
+  // The data folder of the macOS installer, which only its daemon's user and root may read.
+  const MACOS_KEY_COMMAND = 'sudo cat "/Library/Application Support/Routarr/routarr.api_key"';
 
   const reading = $derived.by(() => {
     if (install === 'docker') return { said: 'ApiKeyDockerCommand', command: READ_KEY_COMMAND };
@@ -35,6 +37,7 @@
     if (install === 'windows') {
       return { said: 'ApiKeyWindowsCommand', command: WINDOWS_KEY_COMMAND };
     }
+    if (install === 'macos') return { said: 'ApiKeyMacosCommand', command: MACOS_KEY_COMMAND };
     return null;
   });
 

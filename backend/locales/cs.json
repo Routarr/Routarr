@@ -178,6 +178,7 @@
   "ApiKeyDockerCommand": "S Docker obrazem jej vypíše tento příkaz:",
   "ApiKeyPackageCommand": "S balíčkem jej vypíše tento příkaz:",
   "ApiKeyWindowsCommand": "S instalačním programem pro Windows jej vypíše tento příkaz v PowerShellu spuštěném jako správce:",
+  "ApiKeyMacosCommand": "S instalačním programem pro macOS jej vypíše tento příkaz v Terminálu:",
   "ApiKeyGeneratedFile": "Routarr jej vytvořil při prvním spuštění a uložil jako \"{file}\" vedle databáze. Tento prohlížeč jej jednou odešle, aby otevřel relaci, a žádnou kopii si neuchovává.",
   "AppliesTo": "Platí pro",
   "ApplyAll": "Použít vše ({count})",

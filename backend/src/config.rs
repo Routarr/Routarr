@@ -1217,6 +1217,9 @@ fn parse_switch(key: &str, raw: Option<String>, default: bool) -> AppResult<bool
 /// Where the packages install the binary, and keep the service's variables.
 const PACKAGED_BINARY: &str = "/usr/bin/routarr";
 const PACKAGED_VARIABLES: &str = "/etc/routarr/routarr.env";
+/// Where the macOS installer does, launchd reading no variables file for a daemon.
+const MACOS_BINARY: &str = "/usr/local/routarr/routarr";
+const MACOS_VARIABLES: &str = "/Library/Application Support/Routarr/routarr.env";
 
 /// The variables file a start reads: the working directory's `.env`, or else, for the binary a
 /// package or the Windows installer put in place, the installer's file, so a command run by
@@ -1229,11 +1232,15 @@ pub fn variables_file(dir: &Path, exe: Option<&Path>) -> AppResult<Option<PathBu
 }
 
 /// The installer's variables file when `exe` is the binary it installed: `/usr/bin/routarr` on
-/// Linux, `Routarr\routarr.exe` under the program files on Windows, `folder` reading the folders
-/// Windows names.
+/// Linux, `/usr/local/routarr/routarr` on macOS, `Routarr\routarr.exe` under the program files on
+/// Windows, `folder` reading the folders Windows names.
 fn packaged_variables(exe: &Path, folder: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     if !cfg!(windows) {
-        return (exe == Path::new(PACKAGED_BINARY)).then(|| PathBuf::from(PACKAGED_VARIABLES));
+        let (binary, variables) = match cfg!(target_os = "macos") {
+            true => (MACOS_BINARY, MACOS_VARIABLES),
+            false => (PACKAGED_BINARY, PACKAGED_VARIABLES),
+        };
+        return (exe == Path::new(binary)).then(|| PathBuf::from(variables));
     }
     let installed = folder("ProgramFiles")?.join("Routarr").join("routarr.exe");
     // Windows names a file whatever its case.
@@ -1983,13 +1990,20 @@ mod tests {
             "ProgramData" => Some(PathBuf::from(r"C:\ProgramData")),
             _ => None,
         };
-        let (installed, elsewhere, file) = match cfg!(windows) {
-            true => (
+        let (installed, elsewhere, file) = if cfg!(windows) {
+            (
                 r"c:\program files\routarr\ROUTARR.EXE",
                 r"C:\Users\someone\routarr\routarr.exe",
                 r"C:\ProgramData\Routarr\routarr.env",
-            ),
-            false => ("/usr/bin/routarr", "/opt/routarr/routarr", "/etc/routarr/routarr.env"),
+            )
+        } else if cfg!(target_os = "macos") {
+            (
+                "/usr/local/routarr/routarr",
+                "/usr/bin/routarr",
+                "/Library/Application Support/Routarr/routarr.env",
+            )
+        } else {
+            ("/usr/bin/routarr", "/opt/routarr/routarr", "/etc/routarr/routarr.env")
         };
         let installed = Path::new(installed);
         assert_eq!(packaged_variables(installed, folders), Some(PathBuf::from(file)));
