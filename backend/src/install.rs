@@ -13,15 +13,13 @@ pub enum Install {
 }
 
 impl Install {
+    /// Every installation. One missing here is never read from `ROUTARR_INSTALL`.
+    pub const ALL: [Self; 4] = [Self::Docker, Self::Deb, Self::Rpm, Self::Windows];
+
     /// The installation `ROUTARR_INSTALL` names, in any case, or `None` for a value none sets.
     pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "docker" => Some(Self::Docker),
-            "deb" => Some(Self::Deb),
-            "rpm" => Some(Self::Rpm),
-            "windows" => Some(Self::Windows),
-            _ => None,
-        }
+        let raw = raw.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|install| install.as_str() == raw)
     }
 
     pub fn as_str(self) -> &'static str {
@@ -64,7 +62,7 @@ mod tests {
 
     #[test]
     fn each_installation_reads_back_from_its_own_name() {
-        for install in [Install::Docker, Install::Deb, Install::Rpm, Install::Windows] {
+        for install in Install::ALL {
             assert_eq!(Install::parse(install.as_str()), Some(install));
         }
         assert_eq!(Install::parse(" DEB "), Some(Install::Deb));
