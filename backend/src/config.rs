@@ -901,8 +901,8 @@ impl Config {
         }
         let data = std::path::absolute(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone());
         let (copy, data) = (lexical(copy), lexical(&data));
-        // Windows names a folder whatever its case.
-        let folded = |path: &Path| match cfg!(windows) {
+        // Windows and macOS's own volumes name a folder whatever its case.
+        let folded = |path: &Path| match cfg!(any(windows, target_os = "macos")) {
             true => PathBuf::from(path.to_string_lossy().to_lowercase()),
             false => path.to_path_buf(),
         };
@@ -1862,11 +1862,11 @@ mod tests {
 
     #[test]
     fn a_backup_copy_folder_is_whole_and_apart_from_the_data() {
-        // Absolute on the system the test runs on. Windows names a folder whatever its case.
+        // Absolute on the system the test runs on.
         let (database, refused, served): (&str, &[&str], &[&str]) = if cfg!(windows) {
             (
                 r"C:\config\routarr.db",
-                &["copies", r"C:\config\backups", r"C:\config\..\config\x", r"C:\", r"c:\CONFIG\x"],
+                &["copies", r"C:\config\backups", r"C:\config\..\config\x", r"C:\"],
                 &[r"\\nas\routarr", r"C:\config-copy", r"C:\config\..\mnt\nas", r"D:\config"],
             )
         } else {
@@ -1887,6 +1887,12 @@ mod tests {
             config.backup_copy_dir = Some(PathBuf::from(served));
             assert!(config.validate().is_ok(), "{served}");
         }
+
+        // The data folder itself where the system ignores case, a folder apart on Linux.
+        let other_case = if cfg!(windows) { r"c:\CONFIG\x" } else { "/CONFIG/x" };
+        config.backup_copy_dir = Some(PathBuf::from(other_case));
+        let refused = config.validate().is_err();
+        assert_eq!(refused, cfg!(any(windows, target_os = "macos")), "{other_case}");
     }
 
     #[test]

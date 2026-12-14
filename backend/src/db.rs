@@ -138,7 +138,8 @@ fn owned_elsewhere(config: &Config, probe: &std::path::Path) -> Option<crate::er
     let folder = std::fs::metadata(&config.data_dir).ok()?.uid();
     let owner = stranger(me, database, folder)?;
     let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
-    Some(foreign_library(&config.data_dir, (owner, me), config.install, &passwd))
+    let name = |uid| user_name(&passwd, uid).or_else(|| system_name(uid));
+    Some(foreign_library(&config.data_dir, (owner, me), config.install, &name))
 }
 
 #[cfg(not(unix))]
@@ -157,15 +158,14 @@ fn stranger(me: u32, database: Option<u32>, folder: u32) -> Option<u32> {
 }
 
 /// Why a library `owner` holds is refused to a process running as `me`, with the remedy the
-/// installation calls for, each user named as `passwd` names it.
+/// installation calls for, each user named by `name`.
 #[cfg(unix)]
 fn foreign_library(
     dir: &std::path::Path,
     (owner, me): (u32, u32),
     install: Option<Install>,
-    passwd: &str,
+    name: &dyn Fn(u32) -> Option<String>,
 ) -> crate::error::AppError {
-    let name = |uid: u32| user_name(passwd, uid);
     let shown =
         |uid: u32| name(uid).map_or(format!("uid {uid}"), |name| format!("{name} (uid {uid})"));
     let (dir, whose, runs) = (dir.display(), shown(owner), shown(me));
@@ -207,6 +207,16 @@ fn user_name(passwd: &str, uid: u32) -> Option<String> {
         let listed: u32 = fields.nth(1)?.parse().ok()?;
         (listed == uid && !name.is_empty()).then(|| name.to_string())
     })
+}
+
+/// The name the system's directory gives `uid`, which also holds the accounts macOS keeps out
+/// of `/etc/passwd`.
+#[cfg(unix)]
+fn system_name(uid: u32) -> Option<String> {
+    let id = std::process::Command::new("/usr/bin/id").args(["-un", &uid.to_string()]).output();
+    let id = id.ok().filter(|id| id.status.success())?;
+    let name = String::from_utf8(id.stdout).ok()?;
+    Some(name.trim().to_string()).filter(|name| !name.is_empty())
 }
 
 /// The lock a server holds on its data directory while it runs, so a second one started on the
@@ -319,6 +329,8 @@ pub async fn init_pool(config: &Config) -> crate::error::AppResult<SqlitePool> {
         .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
         // A power cut may lose the last commits, so the executor records moves under FULL.
         .synchronous(sqlx::sqlite::SqliteSynchronous::Normal)
+        // A sync then flushes the drive's own cache on macOS. SQLite ignores it elsewhere.
+        .pragma("fullfsync", "ON")
         .foreign_keys(true)
         // Concurrent writers wait their turn instead of failing with "database is locked".
         .busy_timeout(Duration::from_secs(10))
@@ -1234,6 +1246,21 @@ mod tests {
         assert_eq!(limit, 64 * 1024 * 1024);
     }
 
+    /// A sync on macOS stops at the drive's own cache unless SQLite asks it to flush, and a
+    /// power cut there loses a move the executor recorded as done.
+    #[tokio::test]
+    async fn a_commit_reaches_the_drive_past_its_cache() {
+        let dir = crate::tests::TempDir::new("fullfsync");
+        let mut config = Config::for_tests();
+        config.set_db_path(dir.join("routarr.db"));
+
+        let pool = init_pool(&config).await.unwrap();
+        let flushed: i64 = sqlx::query_scalar("PRAGMA fullfsync").fetch_one(&pool).await.unwrap();
+        pool.close().await;
+
+        assert_eq!(flushed, 1);
+    }
+
     /// The schema refuses what the code never writes: a state nothing sets, a folder of no known
     /// origin, a flag neither 0 nor 1, a title's countries NULL where every reader expects a list.
     #[tokio::test]
@@ -1540,8 +1567,9 @@ mod tests {
         assert_eq!(user_name(passwd, 999).as_deref(), Some("routarr"));
         assert_eq!(user_name(passwd, 1000), None);
         let dir = std::path::Path::new("/var/lib/routarr");
+        let name = |uid| user_name(passwd, uid);
         let said =
-            |owner, me, install| foreign_library(dir, (owner, me), install, passwd).to_string();
+            |owner, me, install| foreign_library(dir, (owner, me), install, &name).to_string();
         let as_root = said(999, 0, Some(Install::Deb));
         assert!(as_root.contains("runs as root") && as_root.contains("sudo -u"), "{as_root}");
         let in_docker = said(1000, 0, Some(Install::Docker));
@@ -1552,6 +1580,14 @@ mod tests {
         assert!(in_the_image.contains("chown -R 1000:1000"), "{in_the_image}");
         let packaged = said(999, 1000, Some(Install::Deb));
         assert!(packaged.contains("sudo -u") && !packaged.contains("chown"), "{packaged}");
+    }
+
+    /// macOS keeps the accounts it makes, the installer's among them, out of `/etc/passwd`.
+    #[cfg(unix)]
+    #[test]
+    fn an_account_missing_from_passwd_is_named_by_the_system() {
+        assert_eq!(system_name(0).as_deref(), Some("root"));
+        assert_eq!(system_name(4_000_000_000), None);
     }
 
     /// The probe a start writes is the process's own file, so a folder the process owns passes,
