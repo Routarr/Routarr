@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -160,7 +161,11 @@ def account() -> dict[str, str] | None:
     )
     if shown.returncode != 0:
         return None
-    return dict(re.findall(r"^(\w+): (.+)$", shown.stdout, re.MULTILINE))
+    # A native attribute is printed with its type, as `dsAttrTypeNative:IsHidden: 1`.
+    found = re.findall(
+        r"^(?:dsAttrTypeNative:)?(\w+): (.+)$", shown.stdout, re.MULTILINE
+    )
+    return dict(found)
 
 
 def as_installed() -> None:
@@ -171,7 +176,10 @@ def as_installed() -> None:
     user = run("ps", "-o", "user=", "-p", pid).stdout.strip()
     check(user == ACCOUNT, f"it runs as {ACCOUNT}, not {user}")
     made = account()
-    check(made is not None and made.get("IsHidden") == "1", "the account is hidden")
+    check(
+        made is not None and made.get("IsHidden") == "1",
+        f"the account is hidden: {made}",
+    )
     check(
         450 <= int(made["UniqueID"]) < 500 and made["UserShell"] == "/usr/bin/false",
         f"the account is a system one with no shell: {made}",
@@ -180,26 +188,34 @@ def as_installed() -> None:
 
 def by_hand() -> None:
     """Commands run as the daemon's account read its settings and its library, and root is
-    told to run them so."""
-    done = sudo(
-        "-u", ACCOUNT, str(BINARY), "reset-account", "--force", check=False, cwd="/"
-    )
-    check(
-        done.returncode == 0
-        and str(DATA / "routarr.password") in done.stdout + done.stderr,
-        f"a command run as {ACCOUNT} reaches the library: {done.stdout}{done.stderr}",
-    )
-    done = sudo(str(BINARY), "reset-account", "--force", check=False, cwd="/")
-    check(
-        done.returncode == 78 and f"sudo -u {ACCOUNT}" in done.stderr,
-        f"run as root, a command is told to use sudo -u {ACCOUNT}: {done.stderr}",
-    )
-    # Refused at once, or ended by the port the daemon holds.
-    done = sudo("-u", ACCOUNT, str(BINARY), check=False, cwd="/")
-    check(
-        "Another Routarr is running" in done.stdout + done.stderr,
-        "a second server on the library is refused",
-    )
+    told to run them so. Each runs from a folder the account cannot search, as a Terminal
+    opened in a home folder leaves `sudo -u` there."""
+    with tempfile.TemporaryDirectory() as closed:
+        done = sudo(
+            "-u",
+            ACCOUNT,
+            str(BINARY),
+            "reset-account",
+            "--force",
+            check=False,
+            cwd=closed,
+        )
+        check(
+            done.returncode == 0
+            and str(DATA / "routarr.password") in done.stdout + done.stderr,
+            f"a command run as {ACCOUNT} reaches the library: {done.stdout}{done.stderr}",
+        )
+        done = sudo(str(BINARY), "reset-account", "--force", check=False, cwd=closed)
+        check(
+            done.returncode == 78 and f"sudo -u {ACCOUNT}" in done.stderr,
+            f"run as root, a command is told to use sudo -u {ACCOUNT}: {done.stderr}",
+        )
+        # Refused at once, or ended by the port the daemon holds.
+        done = sudo("-u", ACCOUNT, str(BINARY), check=False, cwd=closed)
+        check(
+            "Another Routarr is running" in done.stdout + done.stderr,
+            "a second server on the library is refused",
+        )
 
 
 def stops_and_restarts() -> None:
