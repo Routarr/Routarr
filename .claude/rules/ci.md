@@ -27,10 +27,11 @@ paths:
   (`scripts/repository-releases.py`) when it is published, `site.yml` builds the site from the
   latest release's tag and deploys it from the `production` environment (secrets
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `PACKAGES_GPG_KEY` with
-  `PACKAGES_GPG_PASSPHRASE` for the packages), comparing production
-  with it every week, `mutants.yml` runs cargo-mutants every Saturday, `live-arrs.yml` drives a
-  real Radarr and Sonarr every Wednesday, and `advisories.yml` audits the three lockfiles every
-  Tuesday. None of the last three gates anything.
+  `PACKAGES_GPG_PASSPHRASE` for the packages, the `APPLE_*` Developer ID identities and notary
+  key for the macOS package), comparing production with it every week, `mutants.yml` runs
+  cargo-mutants every Saturday, `live-arrs.yml` drives a real Radarr and Sonarr every Wednesday,
+  and `advisories.yml` audits the three lockfiles every Tuesday. None of the last three gates
+  anything.
 - `ci.yml` and `docker.yml` run on `release/**` pushes too: the release guard takes a tag on main
   or, for a patch while main holds the next minor, on its `release/X.Y` branch.
 - Every job runs on `ubuntu-24.04` or `ubuntu-24.04-arm`, one Ubuntu release, or on
