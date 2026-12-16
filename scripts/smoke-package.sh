@@ -68,9 +68,13 @@ smoke_deb() {
   # shellcheck disable=SC2086
   check_key "$($read_key)"
 
-  # Run by hand from anywhere, a command reads the service's settings and its library.
-  local out code=0
-  out=$(cd / && sudo -u routarr routarr reset-account --force 2>&1) || code=$?
+  # Run by hand from anywhere, a command reads the service's settings and its library: from a
+  # folder routarr may not search too, as the home folder `sudo -u` keeps.
+  local out code=0 closed
+  closed=$(mktemp -d)
+  chmod 700 "$closed"
+  out=$(cd "$closed" && sudo -u routarr routarr reset-account --force 2>&1) || code=$?
+  rmdir "$closed"
   [ "$code" = 0 ] || fail "\`sudo -u routarr routarr reset-account --force\` failed: $out"
   grep -q "/var/lib/routarr/routarr.password" <<<"$out" || fail "the command did not reach the service's library: $out"
   ok "a command run as routarr reaches the service's library"
