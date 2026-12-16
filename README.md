@@ -33,7 +33,7 @@ the rule that matched, a confidence and a justification.](.github/assets/simulat
 - **Safe by default**: six gates before anything is written, and every applied move can be reverted.
 - **Metadata without API keys**: the Arrs, AniList and Tenrai, with TMDB and others optional.
 - **Real time**: Radarr/Sonarr webhooks, and optional routing of new titles before they download.
-- **Several instances** of Radarr 4.2 or later and Sonarr 4 or later, on Linux or Windows.
+- **Several instances** of Radarr 4.2 or later and Sonarr 4 or later, on Linux, Windows or macOS.
 - **Authentication on by default**: an API key, a single account, or OpenID Connect.
 - **Keys for other applications**, each limited to what you allow: [routarr.app/api](https://routarr.app/api/).
 - **Where would it go?** A request bot asks by TMDB, TheTVDB or IMDb id, before the title is added.
