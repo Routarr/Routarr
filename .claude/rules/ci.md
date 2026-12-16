@@ -27,15 +27,17 @@ paths:
   (`scripts/repository-releases.py`) when it is published, `site.yml` builds the site from the
   latest release's tag and deploys it from the `production` environment (secrets
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `PACKAGES_GPG_KEY` with
-  `PACKAGES_GPG_PASSPHRASE` for the packages), comparing production
-  with it every week, `mutants.yml` runs cargo-mutants every Saturday, `live-arrs.yml` drives a
-  real Radarr and Sonarr every Wednesday, and `advisories.yml` audits the three lockfiles every
-  Tuesday. None of the last three gates anything.
+  `PACKAGES_GPG_PASSPHRASE` for the packages, the `APPLE_*` Developer ID identities and notary
+  key for the macOS package), comparing production with it every week, `mutants.yml` runs
+  cargo-mutants every Saturday, `live-arrs.yml` drives a real Radarr and Sonarr every Wednesday,
+  and `advisories.yml` audits the three lockfiles every Tuesday. None of the last three gates
+  anything.
 - `ci.yml` and `docker.yml` run on `release/**` pushes too: the release guard takes a tag on main
   or, for a patch while main holds the next minor, on its `release/X.Y` branch.
 - Every job runs on `ubuntu-24.04` or `ubuntu-24.04-arm`, one Ubuntu release, or on
-  `windows-2025`, which `check-versions.py` holds. A cache is written from main alone and read by
-  every branch: the repository holds 10 GB, and one a pull request writes only evicts main's.
+  `windows-2025` or `macos-15`, which `check-versions.py` holds. A cache is written from main
+  alone and read by every branch: the repository holds 10 GB, and one a pull request writes only
+  evicts main's.
 - In `ci.yml`, `changes` gates every job except `repository`, and those two are the only
   unfiltered jobs. A check that must see every commit goes in one of them, as
   `scripts/check-versions.py` does in `changes`: a commit touching only a Dockerfile or
@@ -73,6 +75,11 @@ paths:
   `scripts/smoke-windows.py` installs them, runs `WINDOWS_KEY_COMMAND` and removes them. The SID
   `routarr.wxs` opens the data folder to derives from the service's name in `service.rs`
   (`scripts/tests/test_build_windows.py`), and the installed paths are those of `config.rs`.
+- The macOS package is built the same way on a macOS runner (`macos-installer`,
+  `scripts/build-macos.py`, `packaging/macos/`, the `macos` area), one binary of both slices
+  joined by `lipo`. `scripts/smoke-macos.py` installs it, runs `MACOS_KEY_COMMAND` and removes
+  it. `scripts/tests/test_build_macos.py` holds the plist, the settings and the floor of
+  `distribution.xml` to `config.rs`, `install.rs` and `backend/.cargo/config.toml`.
 - No release build restores a cache: anything that runs on main can write the one `docker.yml`
   keeps, and `release.yml` signs what it builds. Every `setup-buildx-action` names BuildKit by
   digest (`driver-opts`), and `check-versions.py` holds the copies equal.
@@ -90,8 +97,8 @@ paths:
   a tool in both files. Run `bash scripts/check.sh repository` before pushing a script, a
   workflow, a Dockerfile or a contract change.
 - `scripts/check.py` runs the `run:` steps of `ci.yml` themselves, mapped to areas by job
-  (`AREAS`): a new job needs its line there, or in `CI_ONLY_JOBS` when it runs on Windows, and a
-  step only CI can take (an install, a filter) its start in `CI_ONLY_STEPS`.
+  (`AREAS`): a new job needs its line there, or in `CI_ONLY_JOBS` when it runs on Windows or
+  macOS, and a step only CI can take (an install, a filter) its start in `CI_ONLY_STEPS`.
   `scripts/tests/test_check.py` fails on either missing.
 - On a pull request the repository job holds every commit subject and the title to the rules of
   `CONTRIBUTING.md` (`scripts/check-commits.py`). Dependabot's are left out.

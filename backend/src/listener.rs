@@ -233,8 +233,9 @@ pub fn stop_on(
     (stopping, hurrying)
 }
 
-/// Whether the process inherited SIGHUP ignored, as `nohup` starts it, from Linux's
-/// `/proc/self/status`: heard, the hangup `nohup` was asked to survive would stop it.
+/// Whether the process inherited SIGHUP ignored, as `nohup` starts it: heard, the hangup
+/// `nohup` was asked to survive would stop it. Only Linux says so without a system call, in
+/// `/proc`: macOS's `ps` has no column for it, so the hangup is heard there.
 pub fn hangup_ignored() -> bool {
     std::fs::read_to_string("/proc/self/status").is_ok_and(|status| ignores_hangup(&status))
 }

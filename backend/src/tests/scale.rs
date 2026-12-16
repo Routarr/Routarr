@@ -105,12 +105,15 @@ impl WorkClock {
         WorkClock { passes: Some(name), ..self }
     }
 
-    /// What the readings are taken on, for a test to print beside its figures
-    /// and quote when it fails.
-    fn measures(&self) -> &'static str {
+    /// What the readings are taken on, for a test to print beside its figures and quote when it
+    /// fails, and how much more work ten times the library may cost in it. Linear work costs
+    /// about ten times as much, less since a run has fixed costs, and a rescan of the library per
+    /// item about a hundred times. The wall clock also counts the tests running beside, so it is
+    /// given twice the room, which still tells the one from the other.
+    fn measures(&self) -> (&'static str, u32) {
         match self.worker {
-            Some(_) => "CPU time",
-            None => "wall-clock time, with no per-thread figure on this system",
+            Some(_) => ("CPU time", 15),
+            None => ("wall-clock time, with no per-thread figure on this system", 30),
         }
     }
 
@@ -456,14 +459,9 @@ async fn pruning_stale_resolutions_does_not_query_once_per_key() {
     assert!(large <= small + 2 * more_chunks, "{large} statements for 2000 keys against {small}");
 }
 
-/// The ceiling on how much more work ten times the library may cost. Linear
-/// work costs about ten times as much, less since a run has fixed costs, and
-/// a rescan of the library per item about a hundred times.
-const TEN_FOLD_CEILING: u32 = 15;
-
 /// The work a stored simulation of `count` items costs at its least, and what it was measured
 /// in. It runs on a runtime whose named threads the clock finds.
-fn simulation_work(count: usize) -> (Duration, &'static str) {
+fn simulation_work(count: usize) -> (Duration, (&'static str, u32)) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let passes = format!("pass-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -491,12 +489,12 @@ fn simulation_work(count: usize) -> (Duration, &'static str) {
 /// lookup), which the statement count above cannot see.
 #[test]
 fn a_simulation_grows_linearly_with_the_library() {
-    let (small, measured) = simulation_work(500);
+    let (small, (measured, ceiling)) = simulation_work(500);
     let (large, _) = simulation_work(5000);
     println!("500 items simulated in {small:?}, 5000 in {large:?}, in {measured}");
 
     assert!(
-        large < small * TEN_FOLD_CEILING,
+        large < small * ceiling,
         "ten times the library cost {large:?} against {small:?} in {measured}: \
          the work is not linear any more"
     );
@@ -528,7 +526,7 @@ async fn seed_cache(pool: &SqlitePool, count: usize) {
 /// The work the facets and the orphan sweep cost over `count` items and a
 /// cache row per source for each, at their least, and what they were measured
 /// in.
-async fn facets_and_sweep_work(count: usize) -> (Duration, Duration, &'static str) {
+async fn facets_and_sweep_work(count: usize) -> (Duration, Duration, (&'static str, u32)) {
     let (pool, clock) = WorkClock::with_library().await;
     let app = TestApp::around(crate::state::AppState::for_tests_on(pool));
     seed(&app.state.pool, count).await;
@@ -570,19 +568,19 @@ async fn the_profile_facet_counts_in_one_scan() {
 /// as long.
 #[tokio::test]
 async fn facets_and_the_orphan_sweep_stay_indexed_at_scale() {
-    let (small_facets, small_sweep, measured) = facets_and_sweep_work(500).await;
+    let (small_facets, small_sweep, (measured, ceiling)) = facets_and_sweep_work(500).await;
     let (large_facets, large_sweep, _) = facets_and_sweep_work(5000).await;
     println!("measured in {measured}");
     println!("facets: {small_facets:?} for 500 items, {large_facets:?} for 5000");
     println!("orphan sweep: {small_sweep:?} for 500 items, {large_sweep:?} for 5000");
 
     assert!(
-        large_facets < small_facets * TEN_FOLD_CEILING,
+        large_facets < small_facets * ceiling,
         "facets cost {large_facets:?} against {small_facets:?} in {measured}: \
          a join stopped using its index"
     );
     assert!(
-        large_sweep < small_sweep * TEN_FOLD_CEILING,
+        large_sweep < small_sweep * ceiling,
         "the sweep cost {large_sweep:?} against {small_sweep:?} in {measured}: \
          a NOT EXISTS stopped using its index"
     );

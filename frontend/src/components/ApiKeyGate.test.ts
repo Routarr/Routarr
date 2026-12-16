@@ -65,6 +65,21 @@ describe('ApiKeyGate', () => {
     expect(screen.queryByText(/sudo|docker/)).toBeNull();
   });
 
+  /** The installer's data folder lets its daemon's user and root in, and no other user. */
+  it('names the Terminal command of the macOS installer', async () => {
+    show('macos');
+
+    expect(
+      await screen.findByText('With the macOS installer, this command prints it in Terminal:'),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'Copy – sudo cat "/Library/Application Support/Routarr/routarr.api_key"',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/docker|PowerShell/)).toBeNull();
+  });
+
   /** Where nothing said how it was installed, a command would be a guess that may be wrong. */
   it('names the file alone when the installation is unknown', async () => {
     show(null);

@@ -261,12 +261,134 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The package of one binary of both slices, signed with the project's Developer ID identities,
+  # notarised and stapled, so Gatekeeper opens it offline. The identities and the notary's key
+  # are secrets of the `production` environment.
+  macos:
+    name: Build macOS
+    needs: guard
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Build the interface
+        working-directory: frontend
+        run: npm ci --ignore-scripts && npm run build
+
+      - name: Install cargo auditable
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-auditable@0.7.7
+
+      - name: Install cargo about
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-about@0.9.2
+
+      - name: Build the universal binary
+        working-directory: backend
+        run: |
+          rustup target add x86_64-apple-darwin
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo auditable build --release --locked --target "$target"
+          done
+          lipo -create -output "$RUNNER_TEMP/routarr" \
+            target/aarch64-apple-darwin/release/routarr target/x86_64-apple-darwin/release/routarr
+
+      - name: List the crates' notices
+        working-directory: backend
+        run: |
+          cargo fetch --locked
+          cargo about generate --frozen --target aarch64-apple-darwin \
+            --target x86_64-apple-darwin about.hbs -o "$RUNNER_TEMP/crates-notices.txt"
+
+      # In a keychain of the job's own, which the runner's deletion takes with it.
+      - name: Import the signing identities
+        env:
+          APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
+          APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
+          INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
+          INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          import() {
+            printf '%s' "$1" | base64 --decode > "$RUNNER_TEMP/identity.p12"
+            security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$2" \
+              -T /usr/bin/codesign -T /usr/bin/productbuild
+            rm "$RUNNER_TEMP/identity.p12"
+          }
+          import "$APPLICATION_P12" "$APPLICATION_P12_PASSWORD"
+          import "$INSTALLER_P12" "$INSTALLER_P12_PASSWORD"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" \
+            > /dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+
+      # Each name matches the one identity of its kind the keychain holds.
+      - name: Build the package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/build-macos.py package --version "${TAG#v}" \
+            --binary "$RUNNER_TEMP/routarr" --frontend frontend/dist \
+            --crates-notices "$RUNNER_TEMP/crates-notices.txt" --out macos-dist \
+            --sign-app "Developer ID Application" --sign-installer "Developer ID Installer"
+
+      # Notarised whole, then the ticket stapled to it. A refusal prints the notary's log, and a
+      # submission that never reached it fails on the answer it did not write.
+      - name: Notarise and staple the package
+        env:
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/notary.p8"
+          printf '%s' "$NOTARY_KEY" | base64 --decode > "$key"
+          notary=(--key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+          pkg=(macos-dist/*.pkg)
+          xcrun notarytool submit "${pkg[0]}" "${notary[@]}" --wait --timeout 45m \
+            --output-format json > "$RUNNER_TEMP/notary.json" || true
+          read -r id status < <(python3 -c 'import json, sys; answer = json.load(open(sys.argv[1])); print(answer["id"], answer["status"])' "$RUNNER_TEMP/notary.json")
+          if [ "$status" != Accepted ]; then
+            xcrun notarytool log "$id" "${notary[@]}"
+            exit 1
+          fi
+          rm "$key"
+          xcrun stapler staple "${pkg[0]}"
+          spctl --assess --type install --verbose=2 "${pkg[0]}"
+
+      - name: Install, run and remove it
+        run: python3 scripts/smoke-macos.py macos-dist/*.pkg
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-macos
+          path: macos-dist/*
+          if-no-files-found: error
+          retention-days: 1
+
   # What makes `:X.Y.Z` mean both architectures: the manifest list over the two digests, which
-  # carries the tags and is attested. It waits for Windows too, so a release ships every file or
-  # none.
+  # carries the tags and is attested. It waits for Windows and macOS too, so a release ships
+  # every file or none.
   manifest:
     name: Publish the image
-    needs: [image, windows]
+    needs: [image, windows, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -398,9 +520,9 @@ jobs:
           esac
           gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag --draft $prerelease
 
-  # The packages and the Windows installer and zip attached to the draft, the rpm and the sums
-  # signed, each attested for `gh attestation verify` (SECURITY.md). Attached before a person
-  # publishes the draft: a published release is final.
+  # The Linux packages, the Windows installer and zip and the macOS package attached to the
+  # draft, the rpm and the sums signed, each attested for `gh attestation verify` (SECURITY.md).
+  # Attached before a person publishes the draft: a published release is final.
   packages:
     name: Attach the packages
     needs: release

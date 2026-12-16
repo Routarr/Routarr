@@ -75,8 +75,9 @@ packages the interface bundles, are in
 
 ## Verifying a package
 
-Each file a release attaches, the tarball, the deb, the rpm and the Windows
-installer and zip, has the same attestation, checked against the file itself:
+Each file a release attaches, the tarball, the deb, the rpm, the Windows
+installer and zip and the macOS package, has the same attestation, checked
+against the file itself:
 
 ```bash
 gh attestation verify routarr_<version>-1_amd64.deb \
@@ -94,8 +95,9 @@ has to be:
 ```
 
 apt and dnf then check every signature against it. A package's notices are in
-`/usr/share/routarr/frontend/third-party-notices.txt`, and on Windows in
-`third-party-notices.txt` beside `routarr.exe`.
+`/usr/share/routarr/frontend/third-party-notices.txt`, on Windows in
+`third-party-notices.txt` beside `routarr.exe`, and on macOS in
+`/usr/local/routarr/third-party-notices.txt`.
 
 ## What is already in place
 

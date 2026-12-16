@@ -901,8 +901,8 @@ impl Config {
         }
         let data = std::path::absolute(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone());
         let (copy, data) = (lexical(copy), lexical(&data));
-        // Windows names a folder whatever its case.
-        let folded = |path: &Path| match cfg!(windows) {
+        // Windows and macOS's own volumes name a folder whatever its case.
+        let folded = |path: &Path| match cfg!(any(windows, target_os = "macos")) {
             true => PathBuf::from(path.to_string_lossy().to_lowercase()),
             false => path.to_path_buf(),
         };
@@ -1217,23 +1217,41 @@ fn parse_switch(key: &str, raw: Option<String>, default: bool) -> AppResult<bool
 /// Where the packages install the binary, and keep the service's variables.
 const PACKAGED_BINARY: &str = "/usr/bin/routarr";
 const PACKAGED_VARIABLES: &str = "/etc/routarr/routarr.env";
+/// Where the macOS installer does, launchd reading no variables file for a daemon.
+const MACOS_BINARY: &str = "/usr/local/routarr/routarr";
+const MACOS_VARIABLES: &str = "/Library/Application Support/Routarr/routarr.env";
 
 /// The variables file a start reads: the working directory's `.env`, or else, for the binary a
 /// package or the Windows installer put in place, the installer's file, so a command run by
 /// hand reaches the service's library. A binary built or unpacked anywhere else reads no file
 /// outside its working directory, and a build never opens the service's library.
-pub fn variables_file(dir: &Path, exe: Option<&Path>) -> AppResult<Option<PathBuf>> {
+pub fn variables_file(
+    dir: std::io::Result<PathBuf>,
+    exe: Option<&Path>,
+) -> AppResult<Option<PathBuf>> {
+    let dir = match dir {
+        Ok(dir) => Some(dir),
+        // macOS will not name a folder the account may not search, as the one `sudo -u` keeps.
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => None,
+        Err(e) => {
+            return Err(AppError::Config(format!("The working directory cannot be read: {e}")));
+        }
+    };
     let folder = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let packaged = exe.and_then(|exe| packaged_variables(exe, folder));
-    variables_among(dir, packaged.as_deref())
+    variables_among(dir.as_deref(), packaged.as_deref())
 }
 
 /// The installer's variables file when `exe` is the binary it installed: `/usr/bin/routarr` on
-/// Linux, `Routarr\routarr.exe` under the program files on Windows, `folder` reading the folders
-/// Windows names.
+/// Linux, `/usr/local/routarr/routarr` on macOS, `Routarr\routarr.exe` under the program files on
+/// Windows, `folder` reading the folders Windows names.
 fn packaged_variables(exe: &Path, folder: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     if !cfg!(windows) {
-        return (exe == Path::new(PACKAGED_BINARY)).then(|| PathBuf::from(PACKAGED_VARIABLES));
+        let (binary, variables) = match cfg!(target_os = "macos") {
+            true => (MACOS_BINARY, MACOS_VARIABLES),
+            false => (PACKAGED_BINARY, PACKAGED_VARIABLES),
+        };
+        return (exe == Path::new(binary)).then(|| PathBuf::from(variables));
     }
     let installed = folder("ProgramFiles")?.join("Routarr").join("routarr.exe");
     // Windows names a file whatever its case.
@@ -1243,8 +1261,10 @@ fn packaged_variables(exe: &Path, folder: impl Fn(&str) -> Option<PathBuf>) -> O
     Some(folder("ProgramData")?.join("Routarr").join("routarr.env"))
 }
 
-fn variables_among(dir: &Path, packaged: Option<&Path>) -> AppResult<Option<PathBuf>> {
-    if let Some(file) = read_dotenv(dir)? {
+fn variables_among(dir: Option<&Path>, packaged: Option<&Path>) -> AppResult<Option<PathBuf>> {
+    if let Some(dir) = dir
+        && let Some(file) = read_dotenv(dir)?
+    {
         return Ok(Some(file));
     }
     packaged.map_or(Ok(None), read_env_file)
@@ -1863,11 +1883,11 @@ mod tests {
 
     #[test]
     fn a_backup_copy_folder_is_whole_and_apart_from_the_data() {
-        // Absolute on the system the test runs on. Windows names a folder whatever its case.
+        // Absolute on the system the test runs on.
         let (database, refused, served): (&str, &[&str], &[&str]) = if cfg!(windows) {
             (
                 r"C:\config\routarr.db",
-                &["copies", r"C:\config\backups", r"C:\config\..\config\x", r"C:\", r"c:\CONFIG\x"],
+                &["copies", r"C:\config\backups", r"C:\config\..\config\x", r"C:\"],
                 &[r"\\nas\routarr", r"C:\config-copy", r"C:\config\..\mnt\nas", r"D:\config"],
             )
         } else {
@@ -1888,6 +1908,12 @@ mod tests {
             config.backup_copy_dir = Some(PathBuf::from(served));
             assert!(config.validate().is_ok(), "{served}");
         }
+
+        // The data folder itself where the system ignores case, a folder apart on Linux.
+        let other_case = if cfg!(windows) { r"c:\CONFIG\x" } else { "/CONFIG/x" };
+        config.backup_copy_dir = Some(PathBuf::from(other_case));
+        let refused = config.validate().is_err();
+        assert_eq!(refused, cfg!(any(windows, target_os = "macos")), "{other_case}");
     }
 
     #[test]
@@ -1972,15 +1998,18 @@ mod tests {
         let elsewhere = dir.join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
 
-        assert_eq!(variables_among(&elsewhere, Some(&package)).unwrap(), Some(package.clone()));
-        assert_eq!(variables_among(&elsewhere, None).unwrap(), None, "a build read it");
+        assert_eq!(
+            variables_among(Some(&elsewhere), Some(&package)).unwrap(),
+            Some(package.clone())
+        );
+        assert_eq!(variables_among(Some(&elsewhere), None).unwrap(), None, "a build read it");
         std::fs::write(elsewhere.join(".env"), "A_PORT=19874\n").unwrap();
-        let chosen = variables_among(&elsewhere, Some(&package)).unwrap();
+        let chosen = variables_among(Some(&elsewhere), Some(&package)).unwrap();
         assert_eq!(chosen, Some(elsewhere.join(".env")), "the working directory's lost");
-        assert_eq!(variables_among(&dir, Some(&dir.join("missing.env"))).unwrap(), None);
+        assert_eq!(variables_among(Some(&dir), Some(&dir.join("missing.env"))).unwrap(), None);
 
         let built = Path::new("/ramdisk/cargo-target/release/routarr");
-        assert_eq!(variables_file(&dir, Some(built)).unwrap(), None);
+        assert_eq!(variables_file(Ok(dir.to_path_buf()), Some(built)).unwrap(), None);
     }
 
     /// Any other copy of the binary, a portable one or a build, reads no file of the installer's.
@@ -1991,13 +2020,20 @@ mod tests {
             "ProgramData" => Some(PathBuf::from(r"C:\ProgramData")),
             _ => None,
         };
-        let (installed, elsewhere, file) = match cfg!(windows) {
-            true => (
+        let (installed, elsewhere, file) = if cfg!(windows) {
+            (
                 r"c:\program files\routarr\ROUTARR.EXE",
                 r"C:\Users\someone\routarr\routarr.exe",
                 r"C:\ProgramData\Routarr\routarr.env",
-            ),
-            false => ("/usr/bin/routarr", "/opt/routarr/routarr", "/etc/routarr/routarr.env"),
+            )
+        } else if cfg!(target_os = "macos") {
+            (
+                "/usr/local/routarr/routarr",
+                "/usr/bin/routarr",
+                "/Library/Application Support/Routarr/routarr.env",
+            )
+        } else {
+            ("/usr/bin/routarr", "/opt/routarr/routarr", "/etc/routarr/routarr.env")
         };
         let installed = Path::new(installed);
         assert_eq!(packaged_variables(installed, folders), Some(PathBuf::from(file)));
@@ -2028,8 +2064,8 @@ mod tests {
         mode(&home, 0o000);
         mode(&open.join(".env"), 0o000);
         let closed = std::fs::read(home.join(".env")).is_err();
-        let from_home = variables_among(&home, Some(&package));
-        let unreadable = variables_among(&open, Some(&package));
+        let from_home = variables_among(Some(&home), Some(&package));
+        let unreadable = variables_among(Some(&open), Some(&package));
         mode(&home, 0o755);
         mode(&open.join(".env"), 0o644);
 
@@ -2038,6 +2074,22 @@ mod tests {
             assert_eq!(from_home.unwrap(), Some(package));
             assert!(unreadable.unwrap_err().to_string().contains("cannot be read"));
         }
+    }
+
+    /// macOS refuses to name a working directory the account may not search, which then holds
+    /// no `.env`, and the package's settings are read. Any other failure stops the start.
+    #[test]
+    fn a_working_directory_the_system_will_not_name_holds_no_dotenv() {
+        let dir = crate::tests::TempDir::new("unnamed-folder");
+        let package = dir.join("routarr.env");
+        std::fs::write(&package, "A_DB_PATH=/var/lib/routarr/routarr.db\n").unwrap();
+        let failed = |kind| Err(std::io::Error::from(kind));
+
+        let refused = variables_file(failed(std::io::ErrorKind::PermissionDenied), None);
+        assert_eq!(refused.unwrap(), None);
+        assert_eq!(variables_among(None, Some(&package)).unwrap(), Some(package));
+        let gone = variables_file(failed(std::io::ErrorKind::NotFound), None).unwrap_err();
+        assert!(gone.to_string().contains("working directory"), "{gone}");
     }
 
     /// A `TZ` naming no zone reads as UTC, unsaid, and every log line is off by its offset.

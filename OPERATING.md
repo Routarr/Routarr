@@ -1,9 +1,9 @@
 # Operating Routarr
 
 This guide is for whoever runs Routarr once the [quick start](README.md#quick-start) has it
-running: upgrading, backups and restore, the notes on installing it, Routarr on Windows, a reverse
-proxy in front of it, the sign-in modes, what to do when something goes wrong, stronger isolation
-and monitoring.
+running: upgrading, backups and restore, the notes on installing it, Routarr on Windows and
+macOS, a reverse proxy in front of it, the sign-in modes, what to do when something goes wrong,
+stronger isolation and monitoring.
 The variables it sets are listed and commented in [`backend/.env.example`](backend/.env.example).
 
 ## Contents
@@ -13,6 +13,7 @@ The variables it sets are listed and commented in [`backend/.env.example`](backe
 - [Install notes](#install-notes)
 - [Without Docker](#without-docker)
 - [On Windows](#on-windows)
+- [On macOS](#on-macos)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [Sign-in modes](#sign-in-modes)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -237,6 +238,44 @@ from its folder, with `ROUTARR_DB_PATH` naming the database's whole path, such a
 `$env:ROUTARR_DB_PATH = "D:\Routarr\routarr.db"; .\routarr.exe` in PowerShell. A data folder it
 makes is closed to the other users of the computer. Ctrl-C stops it cleanly. Closing its window
 stops it too, though Windows ends it a few seconds later, done or not.
+
+## On macOS
+
+Each release also ships an installer package for macOS 15 or later, one for Apple silicon and
+Intel Macs alike, signed with the project's Developer ID and notarised by Apple.
+
+**From the package**, `routarr-<version>-macos.pkg`: open it, or install it from Terminal, then
+read the key the first visit asks for:
+
+```bash
+sudo installer -pkg routarr-<version>-macos.pkg -target /
+sudo cat "/Library/Application Support/Routarr/routarr.api_key"
+```
+
+- **Where things are.** The daemon `app.routarr` starts with the Mac, before anyone logs in, as
+  the hidden account `_routarr`. System Settings lists it in General, Login Items & Extensions,
+  among the items allowed in the background. The program is in `/usr/local/routarr`. The library,
+  its keys and its backups are in `/Library/Application Support/Routarr`, which only `_routarr`
+  and root may open, and the log is `/Library/Logs/Routarr/routarr.log`. Its settings are in
+  `routarr.env` beside the library, which an upgrade keeps: change a line there, then
+  `sudo launchctl kickstart -k system/app.routarr`.
+- **A command by hand** runs as that account, and reads the same settings from any folder:
+  `sudo -u _routarr /usr/local/routarr/routarr reset-account`, or, after
+  `sudo launchctl kill SIGTERM system/app.routarr`,
+  `sudo -u _routarr /usr/local/routarr/routarr restore <archive>`, then
+  `sudo launchctl kickstart system/app.routarr`. Run as root, a command is refused, as on Linux.
+- **The network.** Routarr listens on every address, port 9876. With the firewall of System
+  Settings on, signed software is let in unless its option to allow it automatically is off: then
+  allow `/usr/local/routarr/routarr` in the firewall's options.
+- **A backup copy folder.** `_routarr` cannot open a share somebody mounted, which macOS opens to
+  that user and root alone, nor an external drive without Full Disk Access. Keep the copies on
+  the Mac's own disk, the archives in the library's `backups` folder included, and take them
+  further with Time Machine or a tool of your own.
+- **Upgrading** is installing the newer package: it stops the daemon, replaces the program and
+  starts it again, and the start archives the library before migrating it, as in the image. A
+  crash restarts the daemon, and a configuration it refuses leaves it stopped, its reason in the
+  log. **Removing** is `sudo /usr/local/routarr/uninstall.sh`, which keeps the library, its
+  settings and the account that owns them. With `--purge` it removes them too.
 
 ## Behind a reverse proxy
 

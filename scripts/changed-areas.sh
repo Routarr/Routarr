@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Which deliverables changed between two commits: the `backend`, `frontend` and `site` lines
-# ci.yml's `changes` job hands its jobs, and the `image` and `devcontainer` lines of docker.yml.
+# Which deliverables changed between two commits: the `backend`, `frontend`, `site`, `windows`
+# and `macos` lines ci.yml's `changes` job hands its jobs, and the `image` and `devcontainer`
+# lines of docker.yml.
 #
 #   scripts/changed-areas.sh BASE [HEAD]
 #
@@ -84,6 +85,8 @@ echo "image=$(decide '^(Dockerfile|\.dockerignore|backend/|frontend/|LICENSE|LIC
 # What the Windows installer and zip ship and what builds them: the binary and the interface from
 # their sources, the licence, `packaging/windows/` and its two scripts.
 echo "windows=$(decide "^(backend/|frontend/|LICENSE$|packaging/windows/|scripts/(build|smoke)-windows\.py|$CONTROL)")"
+# The same for the macOS package and `packaging/macos/`.
+echo "macos=$(decide "^(backend/|frontend/|LICENSE$|packaging/macos/|scripts/(build|smoke)-macos\.py|$CONTROL)")"
 # What the dev container's Dockerfile builds from: its own directory, the
 # toolchain file it copies, and the ignore file that decides what it can copy.
 echo "devcontainer=$(decide '^(\.devcontainer/|backend/rust-toolchain\.toml|\.dockerignore|scripts/changed-areas\.sh|\.github/workflows/docker\.yml)')"

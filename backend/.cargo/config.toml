@@ -2,3 +2,8 @@
 # without the Visual C++ redistributable would refuse to start it.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# The oldest macOS the binary starts on, for Rust and the C `cc` builds alike. An older system
+# refuses it at once rather than running what no runner tested there.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "15.0"

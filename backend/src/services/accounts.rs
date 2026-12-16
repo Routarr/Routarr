@@ -664,20 +664,29 @@ mod tests {
         let throttle = SignInThrottle::default();
         let hash = hash_password("correct horse battery").unwrap();
 
-        // `join_all` polls each future once before any can finish, and the
-        // count is taken before the first await, so exactly MAX_IN_FLIGHT get
-        // in and the next one does not, whatever the scheduler does after.
-        let filling = futures::future::join_all(
+        // Every permit held, so no hash runs and gives its place back before the last one asks:
+        // a place is released on the blocking thread, whatever polls the futures.
+        let held = Arc::clone(&throttle.permits)
+            .acquire_many_owned(CONCURRENT_CHECKS as u32)
+            .await
+            .unwrap();
+        let mut filling = Box::pin(futures::future::join_all(
             (0..MAX_IN_FLIGHT).map(|_| throttle.verify("correct horse battery", &hash, None)),
-        );
-        let (accepted, extra) =
-            tokio::join!(filling, throttle.verify("correct horse battery", &hash, None));
+        ));
+        assert!(futures::poll!(&mut filling).is_pending(), "a check ran without a permit");
+        assert_eq!(throttle.in_flight(), MAX_IN_FLIGHT);
+
+        // Polled once: let in, it would wait for a permit the test holds.
+        let mut extra = Box::pin(throttle.verify("correct horse battery", &hash, None));
+        let refused = matches!(futures::poll!(&mut extra), std::task::Poll::Ready(Err(Busy)));
+        drop((extra, held));
+        let accepted = filling.await;
 
         assert!(
             accepted.iter().all(|r| matches!(r, Ok(true))),
             "a check within the bound was lost"
         );
-        assert!(matches!(extra, Err(Busy)), "the bound did not hold");
+        assert!(refused, "the bound did not hold");
     }
 
     #[tokio::test]

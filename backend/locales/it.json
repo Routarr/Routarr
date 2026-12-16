@@ -178,6 +178,7 @@
   "ApiKeyDockerCommand": "Con l'immagine Docker, questo comando la mostra:",
   "ApiKeyPackageCommand": "Con il pacchetto, questo comando la mostra:",
   "ApiKeyWindowsCommand": "Con il programma di installazione di Windows, questo comando la mostra in PowerShell eseguito come amministratore:",
+  "ApiKeyMacosCommand": "Con il programma di installazione di macOS, questo comando la mostra in Terminale:",
   "ApiKeyGeneratedFile": "Routarr l'ha generata al primo avvio e l'ha salvata in «{file}», accanto al database. Questo browser la invia una volta per aprire una sessione e non ne conserva alcuna copia.",
   "AppliesTo": "Si applica a",
   "ApplyAll": "Applica tutto ({count})",
