@@ -1261,7 +1261,15 @@ fn variables_among(dir: &Path, packaged: Option<&Path>) -> AppResult<Option<Path
 /// above configures nothing, and a line it cannot read stops the start, named by its variable.
 /// The caller loads it, since setting a variable is the process's business.
 pub fn read_dotenv(dir: &Path) -> AppResult<Option<PathBuf>> {
-    read_env_file(&dir.join(".env"))
+    let file = dir.join(".env");
+    // A folder the process may not search holds no file it could mean, as the home folder
+    // `sudo -u` keeps. A file it sees and cannot read is still refused.
+    let hidden = std::fs::symlink_metadata(&file)
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+    if hidden {
+        return Ok(None);
+    }
+    read_env_file(&file)
 }
 
 /// `file` once every line of it reads, or `None` when there is no such file.
@@ -2016,6 +2024,39 @@ mod tests {
         assert_eq!(packaged_variables(Path::new(elsewhere), folders), None);
         if cfg!(windows) {
             assert_eq!(packaged_variables(installed, |_| None), None, "with no folder named");
+        }
+    }
+
+    /// `sudo -u routarr` keeps the caller's working directory, a home folder the account may not
+    /// search. It holds no `.env` the command could mean, so the package's settings are read,
+    /// and a `.env` the account sees but cannot read still stops the start.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_the_user_cannot_search_holds_no_dotenv() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::tests::TempDir::new("closed-folder");
+        let package = dir.join("routarr.env");
+        std::fs::write(&package, "A_DB_PATH=/var/lib/routarr/routarr.db\n").unwrap();
+        let (home, open) = (dir.join("home"), dir.join("open"));
+        for folder in [&home, &open] {
+            std::fs::create_dir(folder).unwrap();
+            std::fs::write(folder.join(".env"), "A_PORT=19874\n").unwrap();
+        }
+        let mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        mode(&home, 0o000);
+        mode(&open.join(".env"), 0o000);
+        let closed = std::fs::read(home.join(".env")).is_err();
+        let from_home = variables_among(&home, Some(&package));
+        let unreadable = variables_among(&open, Some(&package));
+        mode(&home, 0o755);
+        mode(&open.join(".env"), 0o644);
+
+        // Root opens any folder, which leaves the case nothing to show.
+        if closed {
+            assert_eq!(from_home.unwrap(), Some(package));
+            assert!(unreadable.unwrap_err().to_string().contains("cannot be read"));
         }
     }
 
