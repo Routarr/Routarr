@@ -534,6 +534,26 @@ if (!packageKey) {
   }
 }
 
+// The same for the Windows installer, whose command its smoke test runs. The
+// Svelte source escapes each backslash, Start.astro writes it raw.
+const windowsKey = readOutside('frontend/src/components/ApiKeyGate.svelte')
+  .match(/const WINDOWS_KEY_COMMAND = '([^']+)'/)?.[1]
+  ?.replaceAll('\\\\', '\\');
+if (!windowsKey) {
+  fail('WINDOWS_KEY_COMMAND cannot be read out of frontend/src/components/ApiKeyGate.svelte');
+} else {
+  for (const [file, text] of [
+    ['OPERATING.md', readOutside('OPERATING.md')],
+    ['src/llms.txt', llms ?? ''],
+    ['src/components/sections/Start.astro', readFileSync(join(ROOT, 'src/components/sections/Start.astro'), 'utf-8')],
+  ]) {
+    const stated = [...text.matchAll(/Get-Content \$env:[^\s'"`,]+/g)].map((m) => m[0]);
+    if (!stated.length || stated.some((command) => command !== windowsKey)) {
+      fail(`${file} states the Windows key command as ${stated.join(', ') || 'nothing'}, the application as ${windowsKey}`);
+    }
+  }
+}
+
 // The compose file the install section offers is the README's, key for key:
 // whichever a reader copies, the container is hardened the same way.
 {
