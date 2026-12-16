@@ -159,31 +159,3 @@ fn a_hangup_inherited_ignored_stays_ignored() {
     assert!(!crate::listener::ignores_hangup(&status("0000000000001000")));
     assert!(!crate::listener::ignores_hangup("Name:\troutarr\n"));
 }
-
-/// Where no `/proc` says it, as on macOS, `ps` tells a hangup inherited ignored from one heard.
-#[cfg(unix)]
-#[test]
-fn ps_tells_a_hangup_ignored_from_one_heard() {
-    use std::io::BufRead;
-    let started = |script: &str| {
-        let mut child = std::process::Command::new("/bin/sh")
-            .args(["-c", script])
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut ready = String::new();
-        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut ready).unwrap();
-        child
-    };
-    let mut ignoring = started("trap '' HUP; echo ready; exec sleep 30");
-    let mut hearing = started("echo ready; exec sleep 30");
-
-    let said = |child: &std::process::Child| crate::listener::hangup_ignored_by(child.id());
-    let (ignored, heard) = (said(&ignoring), said(&hearing));
-    for child in [&mut ignoring, &mut hearing] {
-        child.kill().ok();
-        child.wait().ok();
-    }
-    assert_eq!(ignored, Some(true));
-    assert_eq!(heard, Some(false));
-}
