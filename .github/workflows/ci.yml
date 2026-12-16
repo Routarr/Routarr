@@ -324,6 +324,11 @@ jobs:
       - name: Lint for macOS
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      # The connection limits are tested from several loopback addresses, all of which Linux
+      # answers and a Mac only once each is aliased.
+      - name: Alias the loopback addresses the tests connect from
+        run: for last in 2 3 4 5 6; do sudo ifconfig lo0 alias "127.0.0.$last" up; done
+
       - name: Test on macOS
         run: cargo test --locked
 

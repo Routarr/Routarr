@@ -37,7 +37,8 @@ async fn listening_within(
     address
 }
 
-/// A connection to `address` from `from`, an address of the loopback.
+/// A connection to `address` from `from`, an address of the loopback. A Mac answers one only
+/// once it is aliased on `lo0`, as the macOS job of `ci.yml` does from 127.0.0.2 to 127.0.0.6.
 async fn connected_from(from: [u8; 4], address: std::net::SocketAddr) -> tokio::net::TcpStream {
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.bind(std::net::SocketAddr::from((from, 0))).unwrap();
