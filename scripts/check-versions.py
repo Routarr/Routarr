@@ -281,26 +281,32 @@ def main() -> int:
         )
 
     # --- The runners -----------------------------------------------------------
-    # GitHub moves `ubuntu-latest` and `windows-latest` on a day nobody chose, and has no such
-    # label for arm64, so every job names its release, one Ubuntu on both architectures and one
-    # Windows.
-    labels, windows = [], []
+    # GitHub moves `ubuntu-latest`, `windows-latest` and `macos-latest` on a day nobody chose, and
+    # has no such label for arm64, so every job names its release, one Ubuntu on both
+    # architectures, one Windows and one macOS.
+    labels, windows, macos = [], [], []
     for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
         relative = str(workflow.relative_to(ROOT))
         for label in re.findall(r"^\s*(?:runs-on|runner):\s*([^\s$][^\s]*)\s*$", workflow.read_text(), re.MULTILINE):
             release = re.fullmatch(r"ubuntu-(\d+\.\d+)(?:-arm)?", label)
             windows_release = re.fullmatch(r"windows-(\d{4})", label)
+            macos_release = re.fullmatch(r"macos-(\d+)(?:-intel)?", label)
             if release:
                 labels.append((relative, release.group(1)))
             elif windows_release:
                 windows.append((relative, windows_release.group(1)))
+            elif macos_release:
+                macos.append((relative, macos_release.group(1)))
             else:
                 failures.append(
-                    f"{relative} runs a job on {label}: name its release, as ubuntu-24.04 or windows-2025"
+                    f"{relative} runs a job on {label}: name its release, as ubuntu-24.04, "
+                    "windows-2025 or macos-15"
                 )
     failures += agree("The Ubuntu release of the runners", labels or [None])
     if windows:
         failures += agree("The Windows release of the runners", windows)
+    if macos:
+        failures += agree("The macOS release of the runners", macos)
 
     # --- Coverage floors ------------------------------------------------------
     # CI enforces the backend floor and Vitest the frontend ones. The commands

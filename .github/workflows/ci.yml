@@ -299,6 +299,32 @@ jobs:
       - name: Test on Windows
         run: cargo test --locked
 
+  # The suite on APFS, which ignores case, with no `/proc` and with Apple's own `ps` and `id`.
+  backend-macos:
+    name: Backend on macOS
+    runs-on: macos-15
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Lint for macOS
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test on macOS
+        run: cargo test --locked
+
   # The MSI and the portable zip, built as a release builds them, then installed, run and
   # removed on the runner (`scripts/smoke-windows.py`).
   windows-installer:
