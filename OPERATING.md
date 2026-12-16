@@ -93,9 +93,10 @@ To restore an archive:
 - **A recent browser.** The interface is made for current Chrome, Edge and Firefox, Firefox's
   extended support release included, and Safari of the last two years. An older browser may not
   show all of it.
-- **Radarr and Sonarr.** Radarr 4.2 or later and Sonarr 4 or later, on Linux or Windows: a path on
-  a drive letter or a network share is compared as Windows compares it, whatever its case or
-  separator. Sonarr 3 works too, a new series routed at the next sync rather than before it
+- **Radarr and Sonarr.** Radarr 4.2 or later and Sonarr 4 or later, on Linux, Windows or macOS: a
+  path on a drive letter or a network share is compared as Windows compares it, whatever its case
+  or separator, and a path of an Arr on a Mac whatever its case or Unicode form, from the first
+  sync of that Arr. Sonarr 3 works too, a new series routed at the next sync rather than before it
   downloads, and its original language read from another source than Sonarr, which reports it
   from 4.
 - **Your own certificate authority.** An Arr served over HTTPS with a certificate from a homelab

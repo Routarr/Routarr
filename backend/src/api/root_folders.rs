@@ -158,6 +158,7 @@ pub async fn create(
     let path = destination(&req.path, &localizer)?;
 
     let instance = state.instance(&req.instance_id).await?;
+    let path = spelled(&mut *state.pool.acquire().await?, &instance.id, &path).await?;
 
     // Only for a clear answer: the insert below decides in one statement, since no index on the
     // path would catch two racing declarations.
@@ -229,6 +230,22 @@ pub(crate) fn destination(
         ));
     }
     Ok(path)
+}
+
+/// `path` as the instance's Arr spells the folder Routarr knows it by, or the one holding it:
+/// SQL compares a folder through the `path` collation, which knows nothing of a Mac.
+pub(crate) async fn spelled(
+    connection: &mut sqlx::SqliteConnection,
+    instance_id: &str,
+    path: &str,
+) -> AppResult<String> {
+    let folding = crate::services::sync::folding_of(&mut *connection, instance_id).await?;
+    let known: Vec<String> =
+        sqlx::query_scalar("SELECT path FROM root_folders WHERE instance_id = ?")
+            .bind(instance_id)
+            .fetch_all(&mut *connection)
+            .await?;
+    Ok(crate::paths::respelled(path, &known, folding))
 }
 
 /// Declare `path` on the instance, and give it the free space and reachability of the Arr's

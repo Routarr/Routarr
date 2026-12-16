@@ -21,6 +21,8 @@ pub struct RadarrClient {
     library_timeout: std::time::Duration,
     /// The largest library listing read, in bytes.
     library_cap: usize,
+    /// How the Arr's system tells two of its folders apart.
+    folding: crate::paths::Folding,
 }
 
 // The key stays out: a client printed in a log line or a failed assertion would carry it.
@@ -147,6 +149,8 @@ pub struct ArrStatusDto {
     pub version: String,
     #[serde(rename = "appName")]
     pub app_name: Option<String>,
+    #[serde(rename = "isOsx", default)]
+    pub is_osx: bool,
 }
 
 impl RadarrClient {
@@ -158,7 +162,13 @@ impl RadarrClient {
             api_key: api_key.to_string(),
             library_timeout: crate::http::LIBRARY_TIMEOUT,
             library_cap: crate::config::DEFAULT_MAX_LIBRARY_MIB << 20,
+            folding: crate::paths::Folding::Exact,
         }
+    }
+
+    /// The same client, for an Arr whose system reads folder names as `folding` says.
+    pub fn on(self, folding: crate::paths::Folding) -> Self {
+        Self { folding, ..self }
     }
 
     /// The same client, listing the library within `timeout` and `cap` bytes.
@@ -265,7 +275,7 @@ impl RadarrClient {
 
     /// Whether Radarr can see this directory (`integrations::directory_exists`).
     pub async fn directory_exists(&self, path: &str) -> AppResult<bool> {
-        super::directory_exists(SERVICE, self.get("/api/v3/filesystem"), path).await
+        super::directory_exists(SERVICE, self.get("/api/v3/filesystem"), path, self.folding).await
     }
 
     /// Point one film at `root`, keeping its folder name (`Api::repoint`),
@@ -295,6 +305,7 @@ impl RadarrClient {
             client: &self.client,
             base_url: &self.base_url,
             api_key: &self.api_key,
+            folding: self.folding,
         }
     }
 }

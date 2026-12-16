@@ -1,11 +1,13 @@
-//! Folders as an Arr writes them, on Linux or on Windows.
+//! Folders as an Arr writes them, on Linux, on Windows or on a Mac.
 //!
-//! A path is the Unix one a container sees (`/data/movies/`) or a Windows drive or share
-//! (`D:\Media\Movies\`, `\\nas\films`). An Arr closes a root folder with its separator, a
-//! person types either separator on Windows, and Windows ignores case, so every comparison of
-//! two folders goes through [`key`], or the `path` collation in SQL.
+//! An Arr closes a folder with its separator, Windows (`D:\Media\`, `\\nas\films`) reads either
+//! separator in any case, and a Mac any case and Unicode form, which its Unix path does not
+//! tell. Two folders compare through [`key_on`], or the `path` collation in SQL once a folder
+//! typed for a Mac is stored [`respelled`].
 
 use std::cmp::Ordering;
+
+use unicode_normalization::UnicodeNormalization;
 
 /// The name SQLite knows [`collate`] by: `a = b COLLATE path`.
 pub const COLLATION: &str = "path";
@@ -78,22 +80,79 @@ pub fn key(path: &str) -> String {
 
 /// Whether `a` and `b` name the same folder.
 pub fn same(a: &str, b: &str) -> bool {
-    key(a) == key(b)
+    same_on(a, b, Folding::Exact)
 }
 
 /// Whether `path` is `folder` or lies under it, compared by name: a folder
 /// does not hold a sibling that shares its letters (`/data/movies` against
 /// `/data/movies-4k`), and a Linux folder holds no Windows path.
 pub fn within(path: &str, folder: &str) -> bool {
+    within_on(path, folder, Folding::Exact)
+}
+
+/// How the system an Arr runs on tells two folder names apart. A Windows path ignores case
+/// on every one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Folding {
+    /// Letter for letter, as Linux reads a name.
+    #[default]
+    Exact,
+    /// Whatever its case and Unicode form, as a Mac reads a name.
+    Mac,
+}
+
+impl Folding {
+    /// The folding of an Arr that says whether it runs on a Mac.
+    pub fn of(on_mac: bool) -> Self {
+        if on_mac { Self::Mac } else { Self::Exact }
+    }
+}
+
+/// [`key`] on the Arr's system: a Mac's path lowered and composed as well.
+pub fn key_on(path: &str, folding: Folding) -> String {
+    let key = key(path);
+    match folding {
+        Folding::Mac if !is_windows(&key) => key.to_lowercase().nfc().collect(),
+        _ => key,
+    }
+}
+
+/// [`same`] on the Arr's system.
+pub fn same_on(a: &str, b: &str, folding: Folding) -> bool {
+    key_on(a, folding) == key_on(b, folding)
+}
+
+/// [`within`] on the Arr's system.
+pub fn within_on(path: &str, folder: &str, folding: Folding) -> bool {
     if is_windows(path) != is_windows(folder) || climbs(path) || climbs(folder) {
         return false;
     }
-    let (path, folder) = (key(path), key(folder));
+    let (path, folder) = (key_on(path, folding), key_on(folder, folding));
     let separator = if is_windows(&folder) { '\\' } else { '/' };
     path == folder
         || path
             .strip_prefix(folder.as_str())
             .is_some_and(|rest| folder.ends_with(separator) || rest.starts_with(separator))
+}
+
+/// `typed` as the Arr spells it: the folder of `known` it names, or the deepest one holding it
+/// followed by the rest of `typed`, which stays [`trimmed`] as typed when none does. SQL then
+/// finds the folder whatever case a Mac's was typed in.
+pub fn respelled(typed: &str, known: &[String], folding: Folding) -> String {
+    let typed = trimmed(typed);
+    let deepest = known
+        .iter()
+        .filter(|folder| within_on(&typed, folder, folding))
+        .max_by_key(|folder| key_on(folder, folding).len());
+    let Some(folder) = deepest else {
+        return typed;
+    };
+    let separator = if is_windows(&typed) { "\\" } else { "/" };
+    let folder = trimmed(folder);
+    let base = folder.trim_end_matches(separator);
+    let depth = base.split(separator).count();
+    let rest: Vec<&str> = typed.split(separator).skip(depth).collect();
+    if rest.is_empty() { folder } else { format!("{base}{separator}{}", rest.join(separator)) }
 }
 
 /// The `path` collation: two folders compare as their [`key`]s do.
@@ -159,6 +218,30 @@ mod tests {
         for relative in ["movies", "movies\\4k", "D:movies", "D:", "\\\\nas", "\\\\", ""] {
             assert!(!is_absolute(relative), "{relative}");
         }
+    }
+
+    #[test]
+    fn a_mac_reads_a_name_whatever_its_case_and_unicode_form() {
+        let (composed, decomposed) = ("/Volumes/Médias/Films", "/volumes/me\u{301}dias/films/");
+        assert!(same_on(composed, decomposed, Folding::Mac));
+        assert!(!same_on(composed, decomposed, Folding::Exact), "Linux tells them apart");
+        assert!(within_on("/volumes/médias/films/4k", composed, Folding::Mac));
+        assert!(!within_on("/volumes/médias/films-4k", composed, Folding::Mac));
+        assert!(!within_on("D:\\Médias", composed, Folding::Mac));
+    }
+
+    #[test]
+    fn a_typed_folder_takes_the_spelling_of_the_arr_folder_holding_it() {
+        let mac = ["/Volumes".to_string(), "/Volumes/Media/".to_string(), "/".to_string()];
+        assert_eq!(respelled("/volumes/media/4k/", &mac, Folding::Mac), "/Volumes/Media/4k");
+        assert_eq!(respelled("/volumes/MEDIA", &mac, Folding::Mac), "/Volumes/Media");
+        assert_eq!(respelled("/private/x", &mac, Folding::Mac), "/private/x");
+        assert_eq!(respelled("/volumes/media/4k", &mac, Folding::Exact), "/volumes/media/4k");
+
+        let windows = ["D:\\Media\\".to_string(), "E:\\".to_string(), "\\\\nas\\films".to_string()];
+        assert_eq!(respelled("d:/media/4k/", &windows, Folding::Exact), "D:\\Media\\4k");
+        assert_eq!(respelled("e:\\x\\y", &windows, Folding::Exact), "E:\\x\\y");
+        assert_eq!(respelled("\\\\NAS\\Films\\4k", &windows, Folding::Exact), "\\\\nas\\films\\4k");
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub struct SonarrClient {
     library_timeout: std::time::Duration,
     /// The largest library listing read, in bytes.
     library_cap: usize,
+    /// How the Arr's system tells two of its folders apart.
+    folding: crate::paths::Folding,
 }
 
 // The key stays out: a client printed in a log line or a failed assertion would carry it.
@@ -117,7 +119,13 @@ impl SonarrClient {
             api_key: api_key.to_string(),
             library_timeout: crate::http::LIBRARY_TIMEOUT,
             library_cap: crate::config::DEFAULT_MAX_LIBRARY_MIB << 20,
+            folding: crate::paths::Folding::Exact,
         }
+    }
+
+    /// The same client, for an Arr whose system reads folder names as `folding` says.
+    pub fn on(self, folding: crate::paths::Folding) -> Self {
+        Self { folding, ..self }
     }
 
     /// The same client, listing the library within `timeout` and `cap` bytes.
@@ -179,7 +187,7 @@ impl SonarrClient {
 
     /// Whether Sonarr can see this directory (`integrations::directory_exists`).
     pub async fn directory_exists(&self, path: &str) -> AppResult<bool> {
-        super::directory_exists(SERVICE, self.get("/api/v3/filesystem"), path).await
+        super::directory_exists(SERVICE, self.get("/api/v3/filesystem"), path, self.folding).await
     }
 
     /// Get the tag catalogue: a media row only carries numeric ids.
@@ -225,6 +233,7 @@ impl SonarrClient {
             client: &self.client,
             base_url: &self.base_url,
             api_key: &self.api_key,
+            folding: self.folding,
         }
     }
 }

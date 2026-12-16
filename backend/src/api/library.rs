@@ -479,16 +479,18 @@ pub async fn explain(
     .await?
     .into_iter()
     .collect();
-    let instance_enabled: bool = sqlx::query_scalar("SELECT enabled FROM instances WHERE id = ?")
-        .bind(&media.instance_id)
-        .fetch_one(&state.pool)
-        .await?;
+    let (instance_enabled, on_mac): (bool, bool) =
+        sqlx::query_as("SELECT enabled, arr_on_mac FROM instances WHERE id = ?")
+            .bind(&media.instance_id)
+            .fetch_one(&state.pool)
+            .await?;
 
     let now = jiff::Timestamp::now();
     let routing::ItemRoute { rules, override_category, route } =
         routing::route_one(&state.pool, &media, now).await?;
     let routing::Route { metadata, evaluation, category, target, action } = route;
-    let ctx = EvalContext { media: &media, metadata: metadata.as_ref(), now };
+    let folding = crate::paths::Folding::of(on_mac);
+    let ctx = EvalContext { media: &media, metadata: metadata.as_ref(), now, folding };
     let rules_category = match override_category {
         Some(_) => {
             let default_category = AppState::default_category(&state.pool).await?;

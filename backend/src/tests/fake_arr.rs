@@ -167,6 +167,8 @@ struct FakeState {
     /// `D:\Media`, with backslashes, and a root folder ends with one, as a
     /// Windows Radarr or Sonarr writes it.
     windows: bool,
+    /// Whether the Arr says it runs on a Mac, whose disks read a name whatever its case.
+    on_mac: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub struct FakeArr {
@@ -190,6 +192,7 @@ pub struct FakeArr {
     awake: Arc<Mutex<Vec<String>>>,
     certification_country: Arc<Mutex<String>>,
     connections: Arc<Mutex<Result<serde_json::Value, u16>>>,
+    on_mac: Arc<std::sync::atomic::AtomicBool>,
     /// Serving until the fake is dropped.
     _server: super::Served,
 }
@@ -298,6 +301,12 @@ impl FakeArr {
     /// From now on `/system/status` reports `version` of `app`.
     pub fn report_version(&self, version: &str, app: &str) {
         *self.status.lock().expect("lock") = (version.to_string(), app.to_string());
+    }
+
+    /// From now on `/system/status` says the Arr runs on a Mac, and its filesystem reads a name
+    /// whatever its case.
+    pub fn running_on_a_mac(&self) {
+        self.on_mac.store(true, Ordering::SeqCst);
     }
 
     /// The most moves this Arr ever held unfinished at once, queued or running.
@@ -461,6 +470,7 @@ impl FakeArr {
         let awake: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let certification_country = Arc::new(Mutex::new("us".to_string()));
         let connections = Arc::new(Mutex::new(Ok(serde_json::json!([]))));
+        let on_mac = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let state = FakeState {
             recorded: Arc::clone(&recorded),
             fail_with,
@@ -487,6 +497,7 @@ impl FakeArr {
             certification_country: Arc::clone(&certification_country),
             connections: Arc::clone(&connections),
             windows,
+            on_mac: Arc::clone(&on_mac),
         };
 
         let app = Router::new()
@@ -532,6 +543,7 @@ impl FakeArr {
             awake,
             certification_country,
             connections,
+            on_mac,
             _server: server,
         }
     }
@@ -582,7 +594,8 @@ async fn system_status(
 ) -> Json<serde_json::Value> {
     record_key(&state, &headers);
     let (version, app) = state.status.lock().expect("lock").clone();
-    Json(serde_json::json!({ "version": version, "appName": app }))
+    let on_mac = state.on_mac.load(Ordering::SeqCst);
+    Json(serde_json::json!({ "version": version, "appName": app, "isOsx": on_mac }))
 }
 
 async fn notifications(State(state): State<FakeState>) -> axum::response::Response {
@@ -679,8 +692,13 @@ async fn filesystem(
         known.extend(["\\\\nas\\films".to_string(), "\\\\nas\\films\\4k".to_string()]);
     }
     known.extend(title_folders(&state));
+    let on_mac = state.on_mac.load(Ordering::SeqCst);
     let same = |a: &str, b: &str| {
-        if state.windows { a.replace('/', "\\").to_lowercase() == b.to_lowercase() } else { a == b }
+        if state.windows {
+            a.replace('/', "\\").to_lowercase() == b.to_lowercase()
+        } else {
+            a == b || on_mac && a.to_lowercase() == b.to_lowercase()
+        }
     };
     let children: Vec<serde_json::Value> = known
         .iter()

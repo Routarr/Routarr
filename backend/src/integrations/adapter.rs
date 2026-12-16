@@ -61,14 +61,15 @@ impl ArrMedia {
     /// reports the deepest root folder it lists, worked out at every read, so a declared
     /// destination beneath one would read as that root, and its move be proposed again. The
     /// Arr's own answer stands under none of them.
-    pub fn in_folder_of(&self, folders: &[String]) -> Self {
+    pub fn in_folder_of(&self, folders: &[String], folding: crate::paths::Folding) -> Self {
+        use crate::paths::{key_on, same_on, within_on};
         let deepest = self.path.as_deref().and_then(|path| {
             folders
                 .iter()
                 .filter(|folder| {
-                    crate::paths::within(path, folder) && !crate::paths::same(path, folder)
+                    within_on(path, folder, folding) && !same_on(path, folder, folding)
                 })
-                .max_by_key(|folder| crate::paths::key(folder).len())
+                .max_by_key(|folder| key_on(folder, folding).len())
         });
         match deepest {
             Some(folder) => Self { root_folder_path: Some(folder.clone()), ..self.clone() },
@@ -112,6 +113,7 @@ pub struct ArrDiskSpace {
 pub struct ArrStatus {
     pub version: String,
     pub app_name: Option<String>,
+    pub on_mac: bool,
 }
 
 /// Dispatching wrapper around the two concrete clients.
@@ -125,7 +127,11 @@ impl ArrAdapter {
     /// Build the adapter for a stored instance, given its API key already
     /// decrypted (`AppState::adapter` opens it).
     pub fn for_instance(client: Client, instance: &Instance, api_key: &str) -> AppResult<Self> {
-        Self::new(client, &instance.instance_type, &instance.base_url, api_key)
+        let adapter = Self::new(client, &instance.instance_type, &instance.base_url, api_key)?;
+        Ok(match adapter {
+            Self::Radarr(c) => Self::Radarr(c.on(instance.folding())),
+            Self::Sonarr(c) => Self::Sonarr(c.on(instance.folding())),
+        })
     }
 
     /// Build the adapter for values not saved yet, as the instance form tries them.
@@ -150,7 +156,7 @@ impl ArrAdapter {
             Self::Radarr(c) => c.test_connection().await?,
             Self::Sonarr(c) => c.test_connection().await?,
         };
-        Ok(ArrStatus { version: status.version, app_name: status.app_name })
+        Ok(ArrStatus { version: status.version, app_name: status.app_name, on_mac: status.is_osx })
     }
 
     /// Whether the Arr can see this directory, in *its* filesystem namespace.

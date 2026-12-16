@@ -64,10 +64,11 @@ API, each credited in the interface.
 Routarr also provides:
 
 - Any number of Radarr (4.2 or later) and Sonarr (4 or later) instances, each with its own sync
-  interval, folders and mappings, on Linux or Windows: a path on a drive letter or a network
-  share is compared as Windows compares it, whatever its case or separator. Sonarr 3 works too,
-  a new series routed at the next sync, and its original language read from another source than
-  Sonarr, which reports it from 4.
+  interval, folders and mappings, on Linux, Windows or macOS: a path on a drive letter or a
+  network share is compared as Windows compares it, whatever its case or separator, and a path of
+  an Arr on a Mac whatever its case or Unicode form, from the first sync of that Arr. Sonarr 3
+  works too, a new series routed at the next sync, and its original language read from another
+  source than Sonarr, which reports it from 4.
 - A secret webhook token per instance, sent in the X-Routarr-Token header by Radarr 5.16 and
   Sonarr 4.0.11, as a Basic password by any release, or in the URL. A title added in Radarr or
   Sonarr is synced, enriched and evaluated at once rather than at the next poll, and can be
