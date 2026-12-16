@@ -520,9 +520,9 @@ jobs:
           esac
           gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag --draft $prerelease
 
-  # The packages and the Windows installer and zip attached to the draft, the rpm and the sums
-  # signed, each attested for `gh attestation verify` (SECURITY.md). Attached before a person
-  # publishes the draft: a published release is final.
+  # The Linux packages, the Windows installer and zip and the macOS package attached to the
+  # draft, the rpm and the sums signed, each attested for `gh attestation verify` (SECURITY.md).
+  # Attached before a person publishes the draft: a published release is final.
   packages:
     name: Attach the packages
     needs: release
