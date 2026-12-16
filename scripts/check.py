@@ -40,7 +40,13 @@ ORDER = ["repository", "backend", "coverage", "frontend", "site", "e2e"]
 
 # Jobs that decide or gather and run nothing to check, or check on a system the dev container
 # is not.
-CI_ONLY_JOBS = {"e2e-done", "backend-windows", "windows-installer", "backend-macos"}
+CI_ONLY_JOBS = {
+    "e2e-done",
+    "backend-windows",
+    "windows-installer",
+    "backend-macos",
+    "macos-installer",
+}
 
 # Steps only CI takes, by the start of their command, each with why.
 CI_ONLY_STEPS = {
@@ -58,6 +64,7 @@ ELSEWHERE = {
     "image": "docker.yml builds and smoke-tests the image, which needs Docker",
     "devcontainer": "docker.yml builds the dev container, which needs Docker",
     "windows": "ci.yml builds and smoke-tests the Windows installer, which needs Windows",
+    "macos": "ci.yml builds and smoke-tests the macOS package, which needs macOS",
 }
 
 # The KiB a heavy area's build needs free beside the trees already there, or it stops on ENOSPC

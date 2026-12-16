@@ -1,0 +1,63 @@
+#!/bin/sh
+# Runs as root once the files are in place, on a first install and on every upgrade: the account
+# the daemon runs as, its folders, its settings on a first install, then the daemon started.
+set -eu
+
+NAME=_routarr
+LABEL=app.routarr
+DATA="/Library/Application Support/Routarr"
+LOGS=/Library/Logs/Routarr
+
+# The first number from 450 that no account or group holds. Apple's own accounts sit below it
+# and an update may add more, and the people's start at 500.
+free_id() {
+  taken=$({ dscl . -list /Users UniqueID; dscl . -list /Groups PrimaryGroupID; } | awk '{ print $2 }')
+  id=450
+  while printf '%s\n' "$taken" | grep -qx "$id"; do
+    id=$((id + 1))
+  done
+  if [ "$id" -ge 500 ]; then
+    echo "No number from 450 to 499 is free for the account $NAME" >&2
+    exit 1
+  fi
+  echo "$id"
+}
+
+# Hidden, with no password, no shell and no home: an account only the daemon runs as. An upgrade
+# keeps the one an earlier install made.
+if ! dscl . -read "/Groups/$NAME" >/dev/null 2>&1; then
+  dscl . -create "/Groups/$NAME" PrimaryGroupID "$(free_id)"
+  dscl . -create "/Groups/$NAME" RealName Routarr
+  dscl . -create "/Groups/$NAME" Password '*'
+fi
+gid=$(dscl . -read "/Groups/$NAME" PrimaryGroupID | awk '{ print $2 }')
+if ! dscl . -read "/Users/$NAME" >/dev/null 2>&1; then
+  # A record left half made would pass for the account at the next install.
+  if ! { dscl . -create "/Users/$NAME" UniqueID "$(free_id)" &&
+    dscl . -create "/Users/$NAME" PrimaryGroupID "$gid" &&
+    dscl . -create "/Users/$NAME" RealName Routarr &&
+    dscl . -create "/Users/$NAME" NFSHomeDirectory /var/empty &&
+    dscl . -create "/Users/$NAME" UserShell /usr/bin/false &&
+    dscl . -create "/Users/$NAME" Password '*' &&
+    dscl . -create "/Users/$NAME" IsHidden 1; }; then
+    dscl . -delete "/Users/$NAME" 2>/dev/null || true
+    exit 1
+  fi
+fi
+uid=$(dscl . -read "/Users/$NAME" UniqueID | awk '{ print $2 }')
+
+# By number: the directory's cache may not know the name yet.
+mkdir -p "$DATA" "$LOGS"
+chown "$uid:$gid" "$DATA" "$LOGS"
+chmod 700 "$DATA"
+chmod 755 "$LOGS"
+if [ ! -e "$DATA/routarr.env" ]; then
+  install -m 600 -o "$uid" -g "$gid" "$(dirname "$0")/routarr.env" "$DATA/routarr.env"
+fi
+
+# A daemon somebody turned off with `launchctl disable` stays off across an upgrade. launchd
+# starts it at the next boot either way.
+if launchctl print-disabled system | grep -Eq '"app\.routarr" => (disabled|true)'; then
+  exit 0
+fi
+launchctl bootstrap system "/Library/LaunchDaemons/$LABEL.plist"

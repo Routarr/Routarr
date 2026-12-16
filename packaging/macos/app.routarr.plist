@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Routarr's daemon, started at boot as _routarr whether anyone logs in or not. The paths are
+  constants of backend/src/config.rs and install.rs, and scripts/smoke-macos.py checks each key.
+  A refused configuration exits 78, which no restart would fix: launchd restarts a crash only.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>app.routarr</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/routarr/routarr</string>
+  </array>
+  <key>UserName</key>
+  <string>_routarr</string>
+  <key>GroupName</key>
+  <string>_routarr</string>
+  <key>WorkingDirectory</key>
+  <string>/Library/Application Support/Routarr</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- The daemon's alone: a command run by hand logs to its terminal. -->
+    <key>ROUTARR_LOG_FILE</key>
+    <string>/Library/Logs/Routarr/routarr.log</string>
+  </dict>
+  <!-- A start the configuration refuses says why here, before the log above is open. -->
+  <key>StandardErrorPath</key>
+  <string>/Library/Logs/Routarr/routarr.log</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>Crashed</key>
+    <true/>
+  </dict>
+  <!-- The stop drains requests, waits for the work in flight and closes the database in 25 s. -->
+  <key>ExitTimeOut</key>
+  <integer>30</integer>
+  <!-- 077: the library, its keys and its backups are the daemon's alone. -->
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>4096</integer>
+  </dict>
+</dict>
+</plist>

@@ -74,6 +74,11 @@ paths:
   `scripts/smoke-windows.py` installs them, runs `WINDOWS_KEY_COMMAND` and removes them. The SID
   `routarr.wxs` opens the data folder to derives from the service's name in `service.rs`
   (`scripts/tests/test_build_windows.py`), and the installed paths are those of `config.rs`.
+- The macOS package is built the same way on a macOS runner (`macos-installer`,
+  `scripts/build-macos.py`, `packaging/macos/`, the `macos` area), one binary of both slices
+  joined by `lipo`. `scripts/smoke-macos.py` installs it, runs `MACOS_KEY_COMMAND` and removes
+  it. `scripts/tests/test_build_macos.py` holds the plist, the settings and the floor of
+  `distribution.xml` to `config.rs`, `install.rs` and `backend/.cargo/config.toml`.
 - No release build restores a cache: anything that runs on main can write the one `docker.yml`
   keeps, and `release.yml` signs what it builds. Every `setup-buildx-action` names BuildKit by
   digest (`driver-opts`), and `check-versions.py` holds the copies equal.

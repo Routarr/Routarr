@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What the Installer checks and shows before it installs the component scripts/build-macos.py
+  builds: the startup disk of a Mac on macOS 15 or later, Apple silicon or Intel. The floor is
+  MACOSX_DEPLOYMENT_TARGET in backend/.cargo/config.toml, which the binary itself refuses below.
+-->
+<installer-gui-script minSpecVersion="2">
+  <title>Routarr</title>
+  <options customize="never" hostArchitectures="arm64,x86_64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <allowed-os-versions>
+    <os-version min="15.0"/>
+  </allowed-os-versions>
+  <choices-outline>
+    <line choice="app.routarr"/>
+  </choices-outline>
+  <choice id="app.routarr" title="Routarr">
+    <pkg-ref id="app.routarr"/>
+  </choice>
+  <pkg-ref id="app.routarr" version="@VERSION@" onConclusion="none">routarr.pkg</pkg-ref>
+</installer-gui-script>

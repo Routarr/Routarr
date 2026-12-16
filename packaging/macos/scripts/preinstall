@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs as root before the files are laid down, on a first install and on every upgrade. The
+# daemon of an earlier version stops here, so nothing runs the binary while it is replaced.
+set -eu
+
+LABEL=app.routarr
+
+if launchctl print "system/$LABEL" >/dev/null 2>&1; then
+  launchctl bootout "system/$LABEL" 2>/dev/null || true
+  # bootout may answer before the process has ended, which the plist gives 30 s.
+  waited=0
+  while launchctl print "system/$LABEL" >/dev/null 2>&1 && [ "$waited" -lt 40 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+fi
