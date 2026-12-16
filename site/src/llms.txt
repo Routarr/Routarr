@@ -6,7 +6,8 @@
 > API. It shows the whole plan first and writes only when the user says so.
 
 It ships as one Docker image, and as a deb and an rpm holding the same static binary, for amd64
-and arm64, so a Pi on a 64-bit system or an N100 is enough. Storage is a single SQLite file, with
+and arm64, so a Pi on a 64-bit system or an N100 is enough. An installer and a zip run it natively
+on 64-bit Windows. Storage is a single SQLite file, with
 no database service to run. It is licensed GPL-3.0-only and is not affiliated with the Servarr
 project.
 
@@ -140,6 +141,14 @@ runs as the system user of the same name, keeps its database, keys and backups i
 logs to journalctl -u routarr. Each release also attaches the deb, the rpm and a tarball for any
 64-bit Linux distribution, with a signed SHA256SUMS, and the operating guide covers all three.
 
+On 64-bit Windows 10 and 11 and Windows Server 2016 or later, the installer
+routarr-<version>-windows-x64.msi runs Routarr as the service Routarr, under its own virtual
+account. Its database, keys, backups and log are in C:\ProgramData\Routarr, which only SYSTEM, the
+administrators and the service may open, and its settings in C:\ProgramData\Routarr\routarr.env,
+which an upgrade keeps. In PowerShell as administrator,
+Get-Content $env:ProgramData\Routarr\routarr.api_key prints the API key. The zip runs Routarr
+where it is unpacked, with ROUTARR_DB_PATH naming the database's whole path.
+
 For stronger isolation the same image runs under gVisor (runtime: runsc in the compose file), a
 kernel in user space between the container and the host's, on an amd64 Linux host. It protects
 the host from a compromised Routarr, not what Routarr holds: the Arr keys and the data
@@ -192,8 +201,8 @@ installation and configuration, and the operating guide for running it.
 - [README](https://raw.githubusercontent.com/Routarr/Routarr/{tag}/README.md): features, quick
   start, image tags and configuration.
 - [Operating guide](https://raw.githubusercontent.com/Routarr/Routarr/{tag}/OPERATING.md):
-  upgrading, backups and restore, install notes, the packages without Docker, a reverse proxy,
-  the sign-in modes, troubleshooting, gVisor isolation and Prometheus monitoring.
+  upgrading, backups and restore, install notes, the packages without Docker, Windows, a reverse
+  proxy, the sign-in modes, troubleshooting, gVisor isolation and Prometheus monitoring.
 - [Environment variables](https://raw.githubusercontent.com/Routarr/Routarr/{tag}/backend/.env.example):
   every variable, listed and commented, OpenID Connect and the metadata source keys included.
 - [Security policy](https://raw.githubusercontent.com/Routarr/Routarr/main/SECURITY.md): how to

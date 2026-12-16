@@ -1,9 +1,8 @@
 name: Release
 
-# The one place an image leaves the runner, never on a merge (`docker.yml` builds with
-# `push: false`). A `v*` tag publishes its exact version `X.Y.Z` and attaches its packages to the
-# draft, and the release's publication moves `latest` and `X.Y` onto it and rebuilds the package
-# repositories, so whoever follows them upgrades once the notes are there.
+# The one place an image leaves the runner (`docker.yml` builds with `push: false`). A `v*` tag
+# publishes `X.Y.Z` and attaches its packages to a draft. Publishing the release moves `latest` and
+# `X.Y` and rebuilds the package repositories, so nobody upgrades before its notes are out.
 on:
   push:
     tags: ['v*']
@@ -55,10 +54,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: bash scripts/release-guard.sh "$REPOSITORY" "$SHA" "$TAG"
 
-  # One job per architecture, on a runner of that architecture (under QEMU the arm64 leg takes
-  # hours), which starts its image before pushing it: the only place the images people pull run.
-  #
-  # Neither leg restores a cache: any job on main can write the one `docker.yml` keeps, and a
+  # One job per architecture on a runner of its own (QEMU takes hours for arm64), which starts its
+  # image before pushing it. No cache is restored: any job on main can write `docker.yml`'s, and a
   # layer restored here would be published under this workflow's signature.
   image:
     name: Build ${{ matrix.arch }}
@@ -69,10 +66,8 @@ jobs:
       contents: read
       packages: write
     env:
-      # The build record carries the event that started the run, the pusher's
-      # address included, and an artifact of a public repository is public.
-      # The metadata each build prints in its log carries the same event
-      # unless its provenance is off too.
+      # The build record and the metadata a build prints carry the event that started the run, the
+      # pusher's address included, and a public repository's artifacts are public.
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       BUILDX_METADATA_PROVENANCE: disabled
     strategy:
@@ -104,9 +99,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # A registry path holding a capital letter is rejected, and the
-      # repository is `Routarr/Routarr`. metadata-action lower-cases what it
-      # writes, but the name handed to `outputs` below is ours to lower-case.
+      # A registry path refuses a capital letter, and the repository is `Routarr/Routarr`. The name
+      # handed to `outputs` below is ours to lower-case.
       - id: image
         env:
           REPOSITORY: ${{ github.repository }}
@@ -132,9 +126,8 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          # BuildKit's provenance copies the event that started the run, the
-          # pusher's name and address included, into the image. The
-          # attestation the manifest job signs is the provenance.
+          # It would copy the run's event, the pusher's address included, into the image. The
+          # manifest job attests the provenance instead.
           provenance: false
           load: true
           tags: routarr:smoke
@@ -166,19 +159,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # Pushed by digest and carrying no tag: a tag applied here would be taken
-      # by whichever architecture pushed last, leaving the other unreachable
-      # under the name people pull.
+      # By digest, with no tag: a tag here goes to whichever architecture pushes last, leaving the
+      # other unreachable under the name people pull.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ matrix.platform }}
           provenance: false
-          # The packages of the image, the crates `cargo auditable` wrote into
-          # the binary among them, for a scanner reading the registry. The
-          # scanner is an image too, pinned by digest for the same reason as
-          # BuildKit.
+          # The image's packages, the crates `cargo auditable` wrote among them, for a scanner
+          # reading the registry. The scanner is pinned by digest, as BuildKit is.
           sbom: generator=docker/buildkit-syft-scanner:1.12.0@sha256:ae4f3b554449e7e25548e7d8ccc029d17357348e30c6e3df01b92bc93654d6a9
           labels: ${{ steps.labels.outputs.value }}
           outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
@@ -197,12 +187,86 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # What makes `:0.1.0` mean both architectures. Each is in the registry by
-  # now, reachable only by its own digest. This job assembles the manifest list
-  # that carries the tags, and attests that list's one digest.
+  # The MSI and the portable zip, installed, run and removed on the runner before the image is
+  # published. Built as the image's binary is: no cache, and the crate list written into it.
+  windows:
+    name: Build Windows
+    needs: guard
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      # aws-lc's assembly comes prebuilt, where building it would need NASM on the runner.
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Build the interface
+        working-directory: frontend
+        run: npm ci --ignore-scripts && npm run build
+
+      - name: Install cargo auditable
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-auditable@0.7.7
+
+      - name: Install cargo about
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-about@0.9.2
+
+      - name: Build the binary
+        working-directory: backend
+        run: cargo auditable build --release --locked
+
+      # The crates the Windows binary links, which differ from the image's.
+      - name: List the crates' notices
+        working-directory: backend
+        run: |
+          cargo fetch --locked
+          cargo about generate --frozen --target x86_64-pc-windows-msvc about.hbs \
+            -o "$RUNNER_TEMP/crates-notices.txt"
+
+      - name: Fetch WiX
+        run: python scripts/build-windows.py wix "$RUNNER_TEMP/wix"
+
+      # In the workspace: a glob under `$RUNNER_TEMP` reads its backslashes as escapes.
+      - name: Build the installer and the zip
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python scripts/build-windows.py package --version "${TAG#v}" \
+            --exe backend/target/release/routarr.exe --frontend frontend/dist \
+            --crates-notices "$RUNNER_TEMP/crates-notices.txt" --wix "$RUNNER_TEMP/wix" \
+            --out windows-dist
+
+      - name: Install, run and remove them
+        run: python scripts/smoke-windows.py windows-dist/*.msi windows-dist/*.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-windows
+          path: windows-dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # What makes `:X.Y.Z` mean both architectures: the manifest list over the two digests, which
+  # carries the tags and is attested. It waits for Windows too, so a release ships every file or
+  # none.
   manifest:
     name: Publish the image
-    needs: image
+    needs: [image, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -269,11 +333,8 @@ jobs:
           for digest in *; do
             refs="$refs ${IMAGE}@sha256:${digest}"
           done
-          # Both expansions are meant to split into separate arguments: one
-          # `-t` per tag, one reference per architecture.
-          #
-          # The labels sit on each platform's image, and the registry describes
-          # a multi-platform image from its index alone.
+          # Both expansions split on purpose: one `-t` per tag, one reference per architecture. The
+          # registry describes a multi-platform image from its index alone, hence the annotations.
           # shellcheck disable=SC2046,SC2086
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.description=A routing and classification layer for the Servarr ecosystem" \
@@ -337,9 +398,9 @@ jobs:
           esac
           gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag --draft $prerelease
 
-  # The packages of both architectures attached to the draft, the rpm signed, beside the sums
-  # of every file and their signature, each attested like the image for `gh attestation verify`
-  # (SECURITY.md). Attached before a person publishes the draft: a published release is final.
+  # The packages and the Windows installer and zip attached to the draft, the rpm and the sums
+  # signed, each attested for `gh attestation verify` (SECURITY.md). Attached before a person
+  # publishes the draft: a published release is final.
   packages:
     name: Attach the packages
     needs: release
@@ -444,10 +505,9 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  # On publication: `X.Y`, `X` from 1.0 on and `latest` move onto the version the tag
-  # published, each when it is the newest of its line (`scripts/release-tags.py`), so a patch
-  # of an older minor leaves `latest` on the newest. The tag's image is copied as it is, under
-  # the digest its attestation names.
+  # On publication, `X.Y`, `X` from 1.0 on and `latest` each move when the version is the newest
+  # of its line (`scripts/release-tags.py`): a patch of an older minor leaves `latest` alone. The
+  # image is copied as it is, under the digest its attestation names.
   promote:
     name: Move the tags people follow
     if: github.event_name == 'release' && !github.event.release.prerelease
