@@ -338,8 +338,7 @@ async fn do_sync(
     // Before the first request: `upsert_media` keeps a path moved after this instant.
     let read_at = crate::services::routing::format_timestamp(jiff::Timestamp::now());
 
-    // The release the warnings hold against the oldest supported, and whether the Arr runs on a
-    // Mac, both kept when the Arr is silent.
+    // The Arr's release, for the version warnings, and its system: both kept when it is silent.
     let status = match adapter.test_connection().await {
         Ok(status) => Some(status),
         Err(e) => {
@@ -506,8 +505,7 @@ async fn do_sync(
             );
         }
 
-        // A declared path the Arr adopted is promoted, keeping one row and its category. Its
-        // row is promoted once: the Arr's id is unique on the instance.
+        // A declared path the Arr adopts becomes its row, once: an Arr id is unique per instance.
         let adopted =
             declared.iter().position(|(_, path)| crate::paths::same_on(path, &rf.path, folding));
         if let Some(adopted) = adopted {

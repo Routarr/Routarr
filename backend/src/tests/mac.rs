@@ -1,7 +1,6 @@
-//! An Arr running on a Mac writes `/Volumes/Media/Movies` as one on Linux would, but its disks
-//! read a name whatever its case and Unicode form: `/volumes/media/movies` is that folder on a
-//! Mac and another one on Linux. The Arr says which on `/system/status` (`isOsx`). Each journey
-//! here runs against an Arr saying it runs on a Mac, beside one on Linux where the two part.
+//! An Arr on a Mac writes `/Volumes/Media/Movies` as one on Linux would, but its disk reads
+//! `/volumes/media/movies` as the same folder, whatever the case and Unicode form. The Arr says
+//! so on `/system/status` (`isOsx`), and each journey here sets it beside an Arr on Linux.
 
 use super::TestApp;
 use super::fake_arr::FakeArr;

@@ -96,8 +96,7 @@ pub async fn run_all(pool: &SqlitePool, localizer: &Localizer) -> AppResult<Rule
     let rules = routing::load_rules(pool).await?;
     let default_category = crate::state::AppState::default_category(pool).await?;
 
-    // Read from the instance, not the snapshot: how an Arr's system reads a folder is no
-    // property of the title. An instance gone since reads as Linux.
+    // From the instance, not the snapshot: an Arr's system is no property of the title.
     let folding: std::collections::HashMap<String, crate::paths::Folding> =
         sqlx::query_as::<_, (String, bool)>("SELECT id, arr_on_mac FROM instances")
             .fetch_all(pool)

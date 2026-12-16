@@ -1,12 +1,9 @@
 //! Folders as an Arr writes them, on Linux, on Windows or on a Mac.
 //!
-//! A path is the Unix one a container or a Mac sees (`/data/movies/`) or a Windows drive or
-//! share (`D:\Media\Movies\`, `\\nas\films`). An Arr closes a root folder with its separator, a
-//! person types either separator on Windows, and Windows ignores case, so every comparison of
-//! two folders goes through [`key`], or the `path` collation in SQL. A Mac also ignores case
-//! and the Unicode form of a name, which its path's shape does not tell: [`key_on`] knows the
-//! Arr's system, and a folder typed for an Arr on a Mac is stored [`respelled`] before SQL
-//! compares it.
+//! An Arr closes a folder with its separator, Windows (`D:\Media\`, `\\nas\films`) reads either
+//! separator in any case, and a Mac any case and Unicode form, which its Unix path does not
+//! tell. Two folders compare through [`key_on`], or the `path` collation in SQL once a folder
+//! typed for a Mac is stored [`respelled`].
 
 use std::cmp::Ordering;
 
