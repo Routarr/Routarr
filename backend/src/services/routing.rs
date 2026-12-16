@@ -84,6 +84,8 @@ struct RoutingContext {
     /// `None`. Normalised, or a trailing slash makes every move cross filesystems.
     free_space: HashMap<(String, String), Option<i64>>,
     instance_names: HashMap<String, String>,
+    /// How each instance's Arr tells two of its folders apart.
+    instance_folding: HashMap<String, crate::paths::Folding>,
     /// The country each instance's Arr rates for, where it is known.
     instance_countries: HashMap<String, String>,
     /// The certification regions, most preferred first.
@@ -615,7 +617,12 @@ fn route(
         ctx.instance_countries.get(&media.instance_id).map(String::as_str),
     );
     let evaluation = rule_engine::evaluate_prepared(
-        EvalContext { media, metadata: metadata.as_ref(), now },
+        EvalContext {
+            media,
+            metadata: metadata.as_ref(),
+            now,
+            folding: ctx.instance_folding.get(&media.instance_id).copied().unwrap_or_default(),
+        },
         rules,
         ctx.overrides.get(&media.id).map(String::as_str),
     );
@@ -1210,8 +1217,9 @@ async fn load_context(
         .map(|(instance_id, path, free)| ((instance_id, crate::paths::key(&path)), free))
         .collect();
 
-    let instances: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, certification_country FROM instances WHERE ? IS NULL OR id = ?",
+    let instances: Vec<(String, String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, name, certification_country, arr_on_mac FROM instances
+          WHERE ? IS NULL OR id = ?",
     )
     .bind(instance_id)
     .bind(instance_id)
@@ -1219,10 +1227,14 @@ async fn load_context(
     .await?;
     let instance_countries: HashMap<String, String> = instances
         .iter()
-        .filter_map(|(id, _, country)| Some((id.clone(), country.clone()?)))
+        .filter_map(|(id, _, country, _)| Some((id.clone(), country.clone()?)))
+        .collect();
+    let instance_folding = instances
+        .iter()
+        .map(|(id, _, _, on_mac)| (id.clone(), crate::paths::Folding::of(*on_mac)))
         .collect();
     let instance_names: HashMap<String, String> =
-        instances.into_iter().map(|(id, name, _)| (id, name)).collect();
+        instances.into_iter().map(|(id, name, _, _)| (id, name)).collect();
     let regions_setting: Option<String> =
         sqlx::query_scalar("SELECT value FROM settings WHERE key = 'certification_regions'")
             .fetch_optional(&mut *snapshot)
@@ -1259,6 +1271,7 @@ async fn load_context(
         folder_categories,
         free_space,
         instance_names,
+        instance_folding,
         instance_countries,
         regions,
         providers,

@@ -15,6 +15,7 @@ pub(crate) struct Api<'a> {
     pub client: &'a Client,
     pub base_url: &'a str,
     pub api_key: &'a str,
+    pub folding: crate::paths::Folding,
 }
 
 impl Api<'_> {
@@ -45,7 +46,7 @@ impl Api<'_> {
         // An Arr skips a move from a folder it cannot see, keeps the new path and reports it done.
         if let Some(from) = from.as_deref().filter(|_| move_files && holds_files(&record)) {
             let filesystem = self.get("/api/v3/filesystem");
-            if !super::directory_exists(self.service, filesystem, from).await? {
+            if !super::directory_exists(self.service, filesystem, from, self.folding).await? {
                 let unseen = crate::error::Upstream::SourceUnseen;
                 return Err(super::upstream(self.service, 0, unseen, from.to_string()));
             }

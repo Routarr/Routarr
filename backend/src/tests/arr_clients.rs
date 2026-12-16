@@ -232,6 +232,7 @@ async fn the_adapter_refuses_an_unknown_instance_type() {
         webhook_check: None,
         webhook_checked_at: None,
         removal_held: 0,
+        arr_on_mac: false,
     };
 
     assert!(ArrAdapter::for_instance(client(), &instance, "k").is_err());

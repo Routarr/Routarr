@@ -10,6 +10,7 @@ use crate::jobs::{Attribution, Detail, JobKind};
 use crate::localization::Told;
 use crate::models::Instance;
 use crate::models::instance::SYNC_FAILED;
+use crate::paths::Folding;
 use crate::services::connection::{self, Cause, Said};
 use crate::services::{notify, webhook_check};
 use crate::state::AppState;
@@ -337,14 +338,16 @@ async fn do_sync(
     // Before the first request: `upsert_media` keeps a path moved after this instant.
     let read_at = crate::services::routing::format_timestamp(jiff::Timestamp::now());
 
-    // The release the warnings hold against the oldest supported, kept when the Arr is silent.
-    let version = match adapter.test_connection().await {
-        Ok(status) => Some(status.version),
+    // The release the warnings hold against the oldest supported, and whether the Arr runs on a
+    // Mac, both kept when the Arr is silent.
+    let status = match adapter.test_connection().await {
+        Ok(status) => Some(status),
         Err(e) => {
             tracing::warn!(instance = %instance.name, "Could not read the Arr's version: {e}");
             None
         }
     };
+    let folding = status.as_ref().map_or(instance.folding(), |status| Folding::of(status.on_mac));
     let folders = if list_folders {
         Folders::Listed(adapter.get_root_folders().await?)
     } else {
@@ -439,9 +442,10 @@ async fn do_sync(
     if let Some(check) = &webhook {
         webhook_check::store(&mut *tx, instance, check).await?;
     }
-    if let Some(version) = &version {
-        sqlx::query("UPDATE instances SET arr_version = ? WHERE id = ?")
-            .bind(version)
+    if let Some(status) = &status {
+        sqlx::query("UPDATE instances SET arr_version = ?, arr_on_mac = ? WHERE id = ?")
+            .bind(&status.version)
+            .bind(status.on_mac)
             .bind(&instance.id)
             .execute(&mut *tx)
             .await?;
@@ -454,7 +458,9 @@ async fn do_sync(
                 .execute(&mut *tx)
                 .await?;
         }
-        Folders::Mounts(mounts) => free_space_of_mounts(&mut tx, &instance.id, mounts).await?,
+        Folders::Mounts(mounts) => {
+            free_space_of_mounts(&mut tx, &instance.id, mounts, folding).await?;
+        }
     }
 
     // A category follows its path, never an id a rebuilt Arr hands out again.
@@ -465,8 +471,14 @@ async fn do_sync(
     .fetch_all(&mut *tx)
     .await?
     .into_iter()
-    .map(|(path, category)| (crate::paths::key(&path), category))
+    .map(|(path, category)| (crate::paths::key_on(&path, folding), category))
     .collect();
+    let mut declared: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, path FROM root_folders WHERE instance_id = ? AND origin = 'declared'",
+    )
+    .bind(&instance.id)
+    .fetch_all(&mut *tx)
+    .await?;
 
     // Every statement here dropping what the Arr stopped reporting keeps to `origin = 'arr'`.
     for rf in root_folders {
@@ -494,18 +506,18 @@ async fn do_sync(
             );
         }
 
-        // A declared path the Arr adopted is promoted, keeping one row and its category.
-        sqlx::query(
-            "UPDATE root_folders
-                SET origin = 'arr', arr_id = ?
-              WHERE instance_id = ? AND origin = 'declared'
-                AND path = ? COLLATE path",
-        )
-        .bind(rf.arr_id)
-        .bind(&instance.id)
-        .bind(&rf.path)
-        .execute(&mut *tx)
-        .await?;
+        // A declared path the Arr adopted is promoted, keeping one row and its category. Its
+        // row is promoted once: the Arr's id is unique on the instance.
+        let adopted =
+            declared.iter().position(|(_, path)| crate::paths::same_on(path, &rf.path, folding));
+        if let Some(adopted) = adopted {
+            let (id, _) = declared.swap_remove(adopted);
+            sqlx::query("UPDATE root_folders SET origin = 'arr', arr_id = ? WHERE id = ?")
+                .bind(rf.arr_id)
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+        }
 
         sqlx::query(
             // Only a folder that answered moves `last_accessible_at`, unlike `last_synced_at`.
@@ -531,7 +543,7 @@ async fn do_sync(
         .bind(&sync_token)
         .bind(rf.accessible)
         .bind(&sync_token)
-        .bind(mapped.get(&crate::paths::key(&rf.path)))
+        .bind(mapped.get(&crate::paths::key_on(&rf.path, folding)))
         .execute(&mut *tx)
         .await?;
     }
@@ -568,7 +580,7 @@ async fn do_sync(
     }
     let known = known_folders(&mut tx, &instance.id).await?;
     for item in &media {
-        let item = &item.in_folder_of(&known);
+        let item = &item.in_folder_of(&known, folding);
         upsert_media(&mut *tx, &instance.id, item, &names, &read_at).await?;
     }
     restore_overrides(&mut tx, &instance.id).await?;
@@ -707,7 +719,7 @@ pub async fn sync_single_media(
     if let Some(read) = &fresh_profiles {
         store_profiles(&mut tx, &instance.id, read).await?;
     }
-    let item = item.in_folder_of(&known_folders(&mut tx, &instance.id).await?);
+    let item = item.in_folder_of(&known_folders(&mut tx, &instance.id).await?, instance.folding());
     upsert_media(&mut *tx, &instance.id, &item, &names, &read_at).await?;
     restore_overrides(&mut tx, &instance.id).await?;
     tx.commit().await?;
@@ -868,6 +880,18 @@ async fn restore_overrides(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// How the instance's Arr tells two of its folders apart, as its last sync read it.
+pub(crate) async fn folding_of<'e, E>(executor: E, instance_id: &str) -> AppResult<Folding>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let on_mac: Option<bool> = sqlx::query_scalar("SELECT arr_on_mac FROM instances WHERE id = ?")
+        .bind(instance_id)
+        .fetch_optional(executor)
+        .await?;
+    Ok(Folding::of(on_mac.unwrap_or_default()))
 }
 
 /// Every folder of `instance` Routarr knows, reported or declared.
@@ -1149,6 +1173,7 @@ async fn free_space_of_mounts(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     instance_id: &str,
     mounts: &[crate::integrations::adapter::ArrDiskSpace],
+    folding: Folding,
 ) -> AppResult<()> {
     let folders: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, path FROM root_folders WHERE instance_id = ? AND origin = 'arr'",
@@ -1159,8 +1184,8 @@ async fn free_space_of_mounts(
     for (id, path) in folders {
         let mount = mounts
             .iter()
-            .filter(|mount| crate::paths::within(&path, &mount.path))
-            .max_by_key(|mount| crate::paths::key(&mount.path).len());
+            .filter(|mount| crate::paths::within_on(&path, &mount.path, folding))
+            .max_by_key(|mount| crate::paths::key_on(&mount.path, folding).len());
         if let Some(free) = mount.and_then(|mount| mount.free_space) {
             sqlx::query("UPDATE root_folders SET free_space = ? WHERE id = ?")
                 .bind(free)
@@ -1198,12 +1223,13 @@ pub(crate) async fn inherit_declared(
     .await?;
     let (synced, declared): (Vec<Folder>, Vec<Folder>) =
         folders.into_iter().partition(|folder| folder.origin == "arr");
+    let folding = folding_of(&mut *connection, instance_id).await?;
 
     for folder in &declared {
         let parent = synced
             .iter()
-            .filter(|parent| crate::paths::within(&folder.path, &parent.path))
-            .max_by_key(|parent| crate::paths::key(&parent.path).len());
+            .filter(|parent| crate::paths::within_on(&folder.path, &parent.path, folding))
+            .max_by_key(|parent| crate::paths::key_on(&parent.path, folding).len());
         sqlx::query(
             "UPDATE root_folders SET free_space = ?, accessible = ?, last_accessible_at = ?
               WHERE id = ?",

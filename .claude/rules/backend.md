@@ -55,9 +55,11 @@ Each of these questions has one function. Call it, never spell the question agai
 - a stored timestamp: `routing::format_timestamp` and `routing::parse_timestamp`
 - a category name: `api::categories::normalise` to write one, `stored_form` to compare with one
 - whether two folders are one, or one holds the other: `crate::paths` in Rust (`key`, `same`,
-  `within`), `a = b COLLATE path` in SQL, registered on every pool by `db::with_paths`. An Arr
-  closes a root folder with its separator, and one on Windows writes `D:\Media\` and reads a
-  name whatever its case.
+  `within`, and their `_on` forms given the instance's `Folding`), `a = b COLLATE path` in SQL,
+  registered on every pool by `db::with_paths`. An Arr closes a root folder with its separator,
+  and one on Windows writes `D:\Media\` and reads a name whatever its case. One on a Mac also
+  does, which no collation can see: a folder typed for an instance goes through
+  `root_folders::spelled` before SQL compares it.
 
 ## Localization
 

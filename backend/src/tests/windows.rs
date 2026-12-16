@@ -164,7 +164,7 @@ async fn a_destination_declared_on_windows_is_kept_and_inherits_its_folder() {
     .fetch_one(&app.state.pool)
     .await
     .unwrap();
-    assert_eq!(path, "d:\\media\\movies\\anime\\films", "written as Windows writes it");
+    assert_eq!(path, "D:\\Media\\movies\\anime\\films", "spelled as the Arr writes its folder");
     assert_eq!(free, None, "the free space of D:\\Media\\movies\\anime, which reports none");
     assert!(!accessible, "and its silence");
 

@@ -36,6 +36,7 @@ mod limits;
 mod live_arrs;
 mod live_sources;
 mod localization;
+mod mac;
 mod metadata_sources;
 mod metrics;
 mod move_confirmation;

@@ -141,7 +141,9 @@ pub async fn create(
         }
         _ => {
             let rules = routing::load_rules(&state.pool).await?;
-            let ctx = EvalContext { media: &media, metadata: metadata.as_ref(), now };
+            let folding =
+                crate::services::sync::folding_of(&state.pool, &media.instance_id).await?;
+            let ctx = EvalContext { media: &media, metadata: metadata.as_ref(), now, folding };
             let default_category = AppState::default_category(&state.pool).await?;
             rule_tests::decided_by_rules(
                 ctx,

@@ -261,6 +261,8 @@ pub struct EvalContext<'a> {
     pub metadata: Option<&'a MediaMetadata>,
     /// Reference instant for time-relative conditions, injected for testability.
     pub now: Timestamp,
+    /// How the title's Arr tells two of its folders apart, for the conditions on its folder.
+    pub folding: crate::paths::Folding,
 }
 
 /// Evaluate all rules against a single media item: the first to hold wins, and
@@ -543,7 +545,7 @@ fn evaluate_single_condition(
             let current = media.current_root_folder.as_deref().unwrap_or("");
             ConditionOutcome::new(
                 kind,
-                crate::paths::same(current, path),
+                crate::paths::same_on(current, path, ctx.folding),
                 "ConditionCurrentRootFolder",
                 &[("value", path.clone())],
                 current.to_string(),
@@ -554,7 +556,7 @@ fn evaluate_single_condition(
             let current = media.current_root_folder.as_deref().unwrap_or("");
             ConditionOutcome::new(
                 kind,
-                crate::paths::within(current, prefix),
+                crate::paths::within_on(current, prefix, ctx.folding),
                 "ConditionCurrentRootFolderStartsWith",
                 &[("value", prefix.clone())],
                 current.to_string(),
@@ -792,6 +794,7 @@ fn join_ids(ids: &[i64]) -> String {
 mod tests {
     use super::*;
     use crate::models::{Condition, MatchMode, Media, ProviderMetadata, Rule, RuleMediaType};
+    use crate::paths::Folding;
 
     fn evaluate_one(condition: &Condition, ctx: EvalContext<'_>) -> ConditionOutcome {
         evaluate_single_condition(condition, &folded_values(condition), &Reading::new(ctx))
@@ -903,7 +906,12 @@ mod tests {
         let media = media();
         let metadata = metadata();
         evaluate_rules(
-            EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+            EvalContext {
+                media: &media,
+                metadata: Some(&metadata),
+                now: now(),
+                folding: Folding::Exact,
+            },
             rules,
             override_category,
         )
@@ -982,7 +990,12 @@ mod tests {
         let mut series = media();
         series.media_type = "series".into();
         let metadata = metadata();
-        let ctx = EvalContext { media: &series, metadata: Some(&metadata), now: now() };
+        let ctx = EvalContext {
+            media: &series,
+            metadata: Some(&metadata),
+            now: now(),
+            folding: Folding::Exact,
+        };
         assert_eq!(evaluate_rules(ctx, &[series_only], None).winner.unwrap().category, "anime");
     }
 
@@ -1040,8 +1053,11 @@ mod tests {
     /// Whether `condition` holds for `media` and the canonical metadata.
     fn holds(condition: Condition, media: &Media) -> bool {
         let metadata = metadata();
-        evaluate_one(&condition, EvalContext { media, metadata: Some(&metadata), now: now() })
-            .matched
+        evaluate_one(
+            &condition,
+            EvalContext { media, metadata: Some(&metadata), now: now(), folding: Folding::Exact },
+        )
+        .matched
     }
 
     #[test]
@@ -1190,7 +1206,12 @@ mod tests {
         );
         r.match_mode = MatchMode::All;
         let evaluation = evaluate_rules(
-            EvalContext { media: &media, metadata: Some(&empty), now: now() },
+            EvalContext {
+                media: &media,
+                metadata: Some(&empty),
+                now: now(),
+                folding: Folding::Exact,
+            },
             &[r],
             None,
         );
@@ -1304,7 +1325,12 @@ mod tests {
         let metadata = metadata();
         evaluate_one(
             &condition,
-            EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+            EvalContext {
+                media: &media,
+                metadata: Some(&metadata),
+                now: now(),
+                folding: Folding::Exact,
+            },
         )
         .matched
     }
@@ -1316,14 +1342,23 @@ mod tests {
         let metadata = metadata();
         evaluate_one(
             &condition,
-            EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+            EvalContext {
+                media: &media,
+                metadata: Some(&metadata),
+                now: now(),
+                folding: Folding::Exact,
+            },
         )
         .matched
     }
 
     fn matches_without_metadata(condition: Condition) -> bool {
         let media = media();
-        evaluate_one(&condition, EvalContext { media: &media, metadata: None, now: now() }).matched
+        evaluate_one(
+            &condition,
+            EvalContext { media: &media, metadata: None, now: now(), folding: Folding::Exact },
+        )
+        .matched
     }
 
     #[test]
@@ -1375,7 +1410,12 @@ mod tests {
             let condition = Condition::ScoreRange { scale: scale.into(), min, max, min_votes };
             evaluate_one(
                 &condition,
-                EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+                EvalContext {
+                    media: &media,
+                    metadata: Some(&metadata),
+                    now: now(),
+                    folding: Folding::Exact,
+                },
             )
         };
         assert!(check("imdb", Some(8.0), Some(8.1), None).matched);
@@ -1396,7 +1436,11 @@ mod tests {
             let mut m = media();
             m.runtime = runtime;
             let condition = Condition::RuntimeRange { min, max };
-            evaluate_one(&condition, EvalContext { media: &m, metadata: None, now: now() }).matched
+            evaluate_one(
+                &condition,
+                EvalContext { media: &m, metadata: None, now: now(), folding: Folding::Exact },
+            )
+            .matched
         };
         assert!(holds(Some(86), Some(80), Some(90)));
         assert!(holds(Some(86), None, Some(86)));
@@ -1412,7 +1456,11 @@ mod tests {
         m.network = Some("Fuji TV".into());
         m.collection = Some("Studio Ghibli Collection".into());
         let holds = |condition: Condition, m: &Media| {
-            evaluate_one(&condition, EvalContext { media: m, metadata: None, now: now() }).matched
+            evaluate_one(
+                &condition,
+                EvalContext { media: m, metadata: None, now: now(), folding: Folding::Exact },
+            )
+            .matched
         };
         let one = |value: &str| vec![value.to_string()];
         assert!(holds(Condition::QualityProfileIn(one("ultra hd")), &m));
@@ -1442,7 +1490,12 @@ mod tests {
         let metadata = metadata();
         let outcome = evaluate_one(
             &Condition::YearRange { min: None, max: None },
-            EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+            EvalContext {
+                media: &media,
+                metadata: Some(&metadata),
+                now: now(),
+                folding: Folding::Exact,
+            },
         );
         assert!(!outcome.matched, "an open range must not classify media with no year");
         assert!(outcome.observed.is_empty(), "the engine reports the raw value, not prose");
@@ -1470,7 +1523,12 @@ mod tests {
                 let values = values.iter().map(|v| v.to_string()).collect();
                 evaluate_one(
                     &Condition::CertificationIn(values),
-                    EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+                    EvalContext {
+                        media: &media,
+                        metadata: Some(&metadata),
+                        now: now(),
+                        folding: Folding::Exact,
+                    },
                 )
                 .matched
             }
@@ -1486,6 +1544,21 @@ mod tests {
         assert!(matches(Condition::CurrentRootFolder("/movies/standard/".into())));
         assert!(matches(Condition::CurrentRootFolder("/movies/standard".into())));
         assert!(!matches(Condition::CurrentRootFolder("/movies/anime".into())));
+    }
+
+    #[test]
+    fn a_folder_typed_in_another_case_is_the_folder_of_an_arr_on_a_mac() {
+        let mut media = media();
+        media.current_root_folder = Some("/Volumes/Médias/Films".into());
+        let on = |folding, condition: Condition| {
+            let ctx = EvalContext { media: &media, metadata: None, now: now(), folding };
+            evaluate_one(&condition, ctx).matched
+        };
+        let decomposed = "/volumes/me\u{301}dias/films";
+        assert!(on(Folding::Mac, Condition::CurrentRootFolder(decomposed.into())));
+        assert!(on(Folding::Mac, Condition::CurrentRootFolderStartsWith("/volumes/MÉDIAS".into())));
+        assert!(!on(Folding::Exact, Condition::CurrentRootFolder(decomposed.into())));
+        assert!(!on(Folding::Exact, Condition::CurrentRootFolderStartsWith("/volumes".into())));
     }
 
     #[test]
@@ -1546,7 +1619,7 @@ mod tests {
             media.title = "Amélie".to_string();
             evaluate_one(
                 &Condition::TitleContains(vec![needle.to_string()]),
-                EvalContext { media: &media, metadata: None, now: now() },
+                EvalContext { media: &media, metadata: None, now: now(), folding: Folding::Exact },
             )
             .matched
         };
@@ -1559,7 +1632,7 @@ mod tests {
             media.title = "Spider-Man: No Way Home".to_string();
             evaluate_one(
                 &Condition::TitleContains(vec![needle.to_string()]),
-                EvalContext { media: &media, metadata: None, now: now() },
+                EvalContext { media: &media, metadata: None, now: now(), folding: Folding::Exact },
             )
             .matched
         };
@@ -1582,7 +1655,12 @@ mod tests {
         assert!(!matches_on(|m| m.tvdb_id = Some(76885), Condition::TvdbIdIn(vec![1])));
 
         let (media, metadata) = (media(), metadata());
-        let ctx = EvalContext { media: &media, metadata: Some(&metadata), now: now() };
+        let ctx = EvalContext {
+            media: &media,
+            metadata: Some(&metadata),
+            now: now(),
+            folding: Folding::Exact,
+        };
         for condition in [Condition::TmdbIdIn(vec![8392, 1]), Condition::TvdbIdIn(vec![8392, 1])] {
             let outcome = evaluate_one(&condition, ctx);
             assert_eq!(outcome.params["values"], "8392, 1", "{}", outcome.kind);
@@ -1630,7 +1708,7 @@ mod tests {
         media.added_at = Some("2026-07-31 12:00:00".into());
         let outcome = evaluate_one(
             &Condition::AddedWithinDays(30),
-            EvalContext { media: &media, metadata: None, now: now() },
+            EvalContext { media: &media, metadata: None, now: now(), folding: Folding::Exact },
         );
         assert!(outcome.matched);
         let english = crate::localization::Localizer::new("en").describe(&outcome);
@@ -1645,7 +1723,7 @@ mod tests {
         m.added_at = Some("not a date".into());
         let outcome = evaluate_one(
             &Condition::AddedWithinDays(3650),
-            EvalContext { media: &m, metadata: None, now: now() },
+            EvalContext { media: &m, metadata: None, now: now(), folding: Folding::Exact },
         );
         assert!(!outcome.matched);
     }
@@ -1755,7 +1833,12 @@ mod tests {
             + media.tag_labels().len()
             + 1;
 
-        let ctx = EvalContext { media: &media, metadata: Some(&metadata), now: now() };
+        let ctx = EvalContext {
+            media: &media,
+            metadata: Some(&metadata),
+            now: now(),
+            folding: Folding::Exact,
+        };
         let (prepared, folded) = folding::folds_in(|| Prepared::new(&rules));
         assert!(folded <= rule_values, "{folded} folds for {rule_values} rule values");
         for _ in 0..2 {
@@ -1775,7 +1858,12 @@ mod tests {
         while let Some(current) = condition {
             let outcome = evaluate_one(
                 &current,
-                EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+                EvalContext {
+                    media: &media,
+                    metadata: Some(&metadata),
+                    now: now(),
+                    folding: Folding::Exact,
+                },
             );
             let reason = english.describe(&outcome);
             assert!(!reason.contains(&outcome.key), "{} has no sentence: {reason}", outcome.kind);
@@ -1800,7 +1888,12 @@ mod tests {
         let metadata = metadata();
         let outcome = evaluate_one(
             &Condition::GenreContains(vec!["Animation".into()]),
-            EvalContext { media: &media, metadata: Some(&metadata), now: now() },
+            EvalContext {
+                media: &media,
+                metadata: Some(&metadata),
+                now: now(),
+                folding: Folding::Exact,
+            },
         );
         assert_eq!(outcome.kind, "genre_contains");
         assert_eq!(outcome.key, "ConditionGenreContains");

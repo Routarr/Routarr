@@ -511,6 +511,7 @@ pub async fn import(
                     continue;
                 }
             };
+            let path = super::root_folders::spelled(&mut tx, instance_id, &path).await?;
             super::root_folders::declare_in(&mut tx, instance_id, &path).await?;
             report.root_folders += 1;
             match category {
@@ -537,12 +538,16 @@ pub async fn import(
             continue;
         }
         let Some(category) = category else { continue };
+        let path = match instance_id {
+            Some(id) => super::root_folders::spelled(&mut tx, id, &mapping.path).await?,
+            None => mapping.path.clone(),
+        };
 
         let affected = sqlx::query(
             "UPDATE root_folders SET category = ? WHERE path = ? COLLATE path AND instance_id = ?",
         )
         .bind(&category)
-        .bind(&mapping.path)
+        .bind(&path)
         .bind(instance_id)
         .execute(&mut *tx)
         .await?

@@ -486,11 +486,12 @@ pub(crate) async fn directory_exists(
     service: &'static str,
     filesystem: reqwest::RequestBuilder,
     path: &str,
+    folding: crate::paths::Folding,
 ) -> AppResult<bool> {
     let query = directory_query(path);
     let listing: DirectoryListing =
         send_json(service, filesystem.query(&[("path", query)])).await?;
-    Ok(listing.holds(path))
+    Ok(listing.holds(path, folding))
 }
 
 /// What Radarr and Sonarr answer on `GET /api/v3/filesystem`.
@@ -508,10 +509,10 @@ struct ListedDirectory {
 
 impl DirectoryListing {
     /// Whether this listing holds the directory, named in full: a leaf name alone matches a
-    /// namesake elsewhere. The Arr ends every path with its separator, and on Windows reads a
-    /// name whatever its case.
-    pub(crate) fn holds(&self, path: &str) -> bool {
-        self.directories.iter().any(|entry| crate::paths::same(&entry.path, path))
+    /// namesake elsewhere. The Arr ends every path with its separator, and on Windows or a Mac
+    /// reads a name whatever its case.
+    pub(crate) fn holds(&self, path: &str, folding: crate::paths::Folding) -> bool {
+        self.directories.iter().any(|entry| crate::paths::same_on(&entry.path, path, folding))
     }
 }
 
@@ -758,11 +759,14 @@ mod tests {
     fn a_listed_directory_is_held_and_a_namesake_elsewhere_is_not() {
         let listing: DirectoryListing = serde_json::from_str(LISTING_OF_MOVIES).unwrap();
 
-        assert!(listing.holds("/movies/anime"));
-        assert!(listing.holds("/movies/anime/"), "a trailing separator is the same folder");
-        assert!(!listing.holds("/movies/anmie"), "a misspelt leaf read as seen");
+        let holds = |path: &str| listing.holds(path, crate::paths::Folding::Exact);
+        assert!(holds("/movies/anime"));
+        assert!(holds("/movies/anime/"), "a trailing separator is the same folder");
+        assert!(!holds("/movies/anmie"), "a misspelt leaf read as seen");
         // `kids` is listed, but under `/movies`, not under `/movies/standard`.
-        assert!(!listing.holds("/movies/standard/kids"), "a namesake read as the folder asked");
+        assert!(!holds("/movies/standard/kids"), "a namesake read as the folder asked");
+        assert!(!holds("/movies/Anime"), "Linux tells the case apart");
+        assert!(listing.holds("/movies/Anime", crate::paths::Folding::Mac), "a Mac does not");
     }
 
     #[test]

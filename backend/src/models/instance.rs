@@ -31,7 +31,7 @@ impl std::str::FromStr for InstanceType {
 pub const INSTANCE_COLUMNS: &str = "id, name, instance_type, base_url, api_key, enabled,
      sync_interval_minutes, last_sync_at, last_sync_attempt_at, last_sync_status, created_at,
      updated_at, webhook_token, auto_apply, last_webhook_at, last_webhook_event, webhook_token_at,
-     webhook_check, webhook_checked_at, removal_held";
+     webhook_check, webhook_checked_at, removal_held, arr_on_mac";
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Instance {
@@ -66,6 +66,16 @@ pub struct Instance {
     pub webhook_check: Option<String>,
     pub webhook_checked_at: Option<String>,
     pub removal_held: i64,
+    /// Whether the Arr said it runs on a Mac at its last sync.
+    #[serde(skip)]
+    pub arr_on_mac: bool,
+}
+
+impl Instance {
+    /// How the Arr's system tells two of its folders apart.
+    pub fn folding(&self) -> crate::paths::Folding {
+        crate::paths::Folding::of(self.arr_on_mac)
+    }
 }
 
 /// How the Arr's webhook connection to an instance is set up, as the check stores it.

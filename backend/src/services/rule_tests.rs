@@ -96,9 +96,21 @@ pub async fn run_all(pool: &SqlitePool, localizer: &Localizer) -> AppResult<Rule
     let rules = routing::load_rules(pool).await?;
     let default_category = crate::state::AppState::default_category(pool).await?;
 
+    // Read from the instance, not the snapshot: how an Arr's system reads a folder is no
+    // property of the title. An instance gone since reads as Linux.
+    let folding: std::collections::HashMap<String, crate::paths::Folding> =
+        sqlx::query_as::<_, (String, bool)>("SELECT id, arr_on_mac FROM instances")
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .map(|(id, on_mac)| (id, crate::paths::Folding::of(on_mac)))
+            .collect();
+
     let rules = rule_engine::Prepared::new(&rules);
-    let results: Vec<RuleTestResult> =
-        cases.iter().map(|case| run_one(case, &rules, &default_category, localizer)).collect();
+    let results: Vec<RuleTestResult> = cases
+        .iter()
+        .map(|case| run_one(case, &rules, &default_category, &folding, localizer))
+        .collect();
 
     let passed = results.iter().filter(|r| r.passed).count();
     Ok(RuleTestRun { total: results.len(), passed, failed: results.len() - passed, results })
@@ -165,6 +177,7 @@ fn run_one(
     case: &RuleTest,
     rules: &rule_engine::Prepared<'_>,
     default_category: &str,
+    folding: &std::collections::HashMap<String, crate::paths::Folding>,
     localizer: &Localizer,
 ) -> RuleTestResult {
     // The detail goes to the log: a parser's message means nothing on the screen.
@@ -198,7 +211,8 @@ fn run_one(
         return fail("RuleTestInstantUnreadable", &case.evaluated_at);
     };
 
-    let ctx = EvalContext { media: &media, metadata: metadata.as_ref(), now };
+    let folding = folding.get(&media.instance_id).copied().unwrap_or_default();
+    let ctx = EvalContext { media: &media, metadata: metadata.as_ref(), now, folding };
     let (actual, matched_rule) = decided_by_rules(ctx, rules, default_category);
 
     RuleTestResult {
