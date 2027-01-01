@@ -6,7 +6,7 @@
 #     docker compose -f scripts/live-arrs/compose.yml up -d
 services:
   radarr:
-    image: ghcr.io/hotio/radarr:release-7.0.3.10918@sha256:dd6887a0b3b263e2615ab17c748198f5bf36afd7884178a5a6cc3c62ba3e87fa
+    image: ghcr.io/hotio/radarr:release-7.1.2.11103@sha256:20e980c1a815c55c3ea252c602f2927b78e98aee8420814a044c9e2d42ef6f2b
     network_mode: host
     environment:
       PUID: ${PUID:?}
@@ -17,7 +17,7 @@ services:
     volumes:
       - ${LIVE_ARRS_MEDIA:?}:/media
   sonarr:
-    image: ghcr.io/hotio/sonarr:release-4.0.20.3014@sha256:897fc0a09c9949438d2763d9ee43ea40b052533f1d515a84101c91e75ed2dd04
+    image: ghcr.io/hotio/sonarr:release-4.0.20.3014@sha256:97eaaa770ee37734002c4071bd0b317b24cc97b3189f9b14a683ff602737b307
     network_mode: host
     environment:
       PUID: ${PUID:?}
