@@ -56,3 +56,14 @@ jobs:
           if ! npm audit --audit-level=high; then
             echo "::warning::npm audit reports a high advisory in the site's build tools"
           fi
+
+  report:
+    name: Report
+    needs: advisories
+    if: always()
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

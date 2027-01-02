@@ -1,0 +1,9 @@
+# What zizmor leaves out (`ci.yml`, "Audit the workflows").
+rules:
+  cache-poisoning:
+    ignore:
+      # It publishes nothing: no release build restores a cache (`release.yml`).
+      - ci.yml
+  self-repository:
+    # actionlint refuses the `$/` path this rule asks for.
+    disable: true

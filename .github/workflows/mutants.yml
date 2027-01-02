@@ -141,3 +141,14 @@ jobs:
             2 | 3) echo "::error::Mutants no test caught, listed in the summary" && exit 1 ;;
             *) echo "cargo mutants ended with $STATUS" && exit 1 ;;
           esac
+
+  report:
+    name: Report
+    needs: mutants
+    if: always()
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

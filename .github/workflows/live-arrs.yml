@@ -70,3 +70,14 @@ jobs:
         run: |
           PUID=0 PGID=0 LIVE_ARRS_MEDIA=/tmp RADARR_API_KEY=x SONARR_API_KEY=x \
             docker compose -f scripts/live-arrs/compose.yml logs --no-color --tail 200
+
+  report:
+    name: Report
+    needs: live
+    if: always()
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

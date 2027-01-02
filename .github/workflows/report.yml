@@ -1,0 +1,34 @@
+name: Report
+
+# Called as the last job of every scheduled workflow. GitHub tells nobody but the last author of
+# a `cron` line that its run failed, so a failure opens an issue (`scripts/failure-issue.sh`).
+on:
+  workflow_call:
+    inputs:
+      failed:
+        description: Whether a job of the run failed or was stopped by its time limit.
+        type: boolean
+        required: true
+
+permissions: {}
+
+jobs:
+  issue:
+    name: Keep the failure issue
+    # A run started by hand has somebody watching it: it closes the issue and never opens one.
+    # Only main's answers for the schedule.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || !inputs.failed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ inputs.failed && 'failure' || 'success' }}
+        run: bash scripts/failure-issue.sh "$RESULT"

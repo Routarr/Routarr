@@ -213,6 +213,22 @@ RUN arch="$(dpkg --print-architecture)" \
   && rm /tmp/ruff.tgz \
   && ruff --version
 
+ARG ZIZMOR_VERSION=1.33.1
+ARG ZIZMOR_SHA256_X64=3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+ARG ZIZMOR_SHA256_ARM64=aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35
+RUN arch="$(dpkg --print-architecture)" \
+  && case "$arch" in \
+       amd64) target=x86_64; sum="$ZIZMOR_SHA256_X64" ;; \
+       arm64) target=aarch64; sum="$ZIZMOR_SHA256_ARM64" ;; \
+       *) echo "unsupported arch: $arch" && exit 1 ;; \
+     esac \
+  && curl -fsSL -o /tmp/zizmor.tgz \
+     "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-${target}-unknown-linux-gnu.tar.gz" \
+  && echo "$sum  /tmp/zizmor.tgz" | sha256sum -c - \
+  && tar -xzf /tmp/zizmor.tgz -C /usr/local/bin zizmor \
+  && rm /tmp/zizmor.tgz \
+  && zizmor --version
+
 ARG CARGO_DENY_VERSION=0.20.2
 ARG CARGO_DENY_SHA256_X64=9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
 ARG CARGO_DENY_SHA256_ARM64=995c82be0defc7a025cae49a2aa2644ce8245c9a3318fc4103907c6a285e8c7d
