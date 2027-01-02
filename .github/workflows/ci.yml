@@ -441,6 +441,10 @@ jobs:
           key: ${{ steps.browser.outputs.key }}
           restore-keys: ${{ steps.browser.outputs.prefix }}
       - run: bash scripts/install-browser.sh install "$ROUTARR_E2E_BROWSER"
+      # The font the interface asks for first, wider than the runner's own, which the two other
+      # engines lay the pages out in: a label may wrap in one alone.
+      - if: matrix.browser == 'chromium'
+        run: sudo apt-get install -y --no-install-recommends fonts-inter
       # Written from main only, as the Rust caches are, and read by every branch.
       - if: github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

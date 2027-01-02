@@ -425,6 +425,13 @@ pub async fn checkpoint_and_close(pool: &SqlitePool) {
     }
 }
 
+/// When the database was first made, which a restore and an upgrade carry over.
+pub async fn made_at(pool: &SqlitePool) -> crate::error::AppResult<Option<jiff::Timestamp>> {
+    let made: Option<String> =
+        sqlx::query_scalar("SELECT MIN(applied_at) FROM _migrations").fetch_one(pool).await?;
+    Ok(made.as_deref().and_then(crate::services::routing::parse_timestamp))
+}
+
 /// Apply any migration not yet recorded in `_migrations`, after refusing a database a newer
 /// release migrated, or one an older release than 0.1.5 left.
 pub async fn run_migrations(pool: &SqlitePool) -> crate::error::AppResult<()> {
@@ -503,7 +510,7 @@ async fn refuse_a_newer_schema(pool: &SqlitePool) -> crate::error::AppResult<()>
 }
 
 /// The command restoring `archive` with the server stopped, as the installation runs it.
-fn restore_command(archive: &str, install: Option<Install>) -> String {
+pub(crate) fn restore_command(archive: &str, install: Option<Install>) -> String {
     match install {
         Some(Install::Docker) => {
             format!("docker compose run --rm routarr /app/routarr restore {archive}")

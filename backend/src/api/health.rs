@@ -60,8 +60,8 @@ pub struct Warning {
     /// `certification_country_outside_regions`, `certification_country_changed`, `auto_apply_held`,
     /// `arr_below_version`, `oidc_open_to_anyone`, `backup_passphrase_unreadable`,
     /// `rule_tests_failing`, `webhook_never_delivered`, `webhook_misconfigured`,
-    /// `backup_copy_failed`, `deprecated_api_called`, `removal_held` or `restore_pending`. The list
-    /// may grow.
+    /// `backup_copy_failed`, `deprecated_api_called`, `removal_held`, `restore_pending` or
+    /// `database_started_over`. The list may grow.
     pub code: &'static str,
     /// What it means, in the interface language.
     pub message: String,
@@ -120,6 +120,7 @@ pub(crate) const CODES: &[(&str, &str)] = &[
     ("deprecated_api_called", "info"),
     ("removal_held", "warning"),
     ("restore_pending", "warning"),
+    ("database_started_over", "warning"),
 ];
 
 fn severity_of(code: &str) -> &'static str {
@@ -883,7 +884,8 @@ async fn offline_warnings(
         ));
     }
 
-    let disk = on_disk(state).await;
+    let made = crate::db::made_at(&state.pool).await?;
+    let disk = on_disk(state, made).await;
     if settings.bool("backup_enabled") {
         let last: Option<String> = sqlx::query_scalar(
             "SELECT status FROM jobs WHERE kind = 'backup'
@@ -895,7 +897,7 @@ async fn offline_warnings(
         if last.as_deref() == Some("failed") {
             warnings
                 .push(Warning::new("backup_failed", localizer.translate("WarnBackupFailed", &[])));
-        } else if backup_overdue(state, disk.last_backup, hours).await? {
+        } else if backup_overdue(disk.last_backup.or(made), hours) {
             let message = localizer.translate("WarnBackupOverdue", &[]);
             warnings.push(Warning::new("backup_overdue", message));
         }
@@ -916,6 +918,11 @@ async fn offline_warnings(
     if let Some(pending) = &disk.pending_restore {
         let message = localizer.translate("WarnRestorePending", &[("name", &pending.name)]);
         warnings.push(Warning::new("restore_pending", message));
+    } else if let (Some(made), Some(earlier)) = (made, &disk.earlier_backup) {
+        let date = crate::localization::human_date(made, localizer);
+        let message = localizer
+            .translate("WarnDatabaseStartedOver", &[("date", &date), ("name", earlier.as_str())]);
+        warnings.push(Warning::new("database_started_over", message));
     }
     if let Some(free) = disk.free_when_low {
         let message = disk_low_message(free, disk.replaced_bytes, localizer);
@@ -1263,16 +1270,22 @@ async fn gather_stats(state: &AppState) -> AppResult<AppStats> {
 #[derive(Default)]
 struct OnDisk {
     last_backup: Option<jiff::Timestamp>,
+    /// The newest archive older than the database itself, which an earlier one left: lost since,
+    /// or replaced on purpose.
+    earlier_backup: Option<String>,
     pending_restore: Option<crate::services::backup::PendingRestore>,
     /// The bytes left on the data disk when too few, as [`data_disk_low`] weighs them.
     free_when_low: Option<u64>,
     replaced_bytes: Option<u64>,
 }
 
-async fn on_disk(state: &AppState) -> OnDisk {
+async fn on_disk(state: &AppState, made: Option<jiff::Timestamp>) -> OnDisk {
     let state = state.clone();
     let read = move || OnDisk {
         last_backup: crate::services::backup::last_taken_at(&state),
+        earlier_backup: made
+            .and_then(|made| crate::services::backup::taken_before(&state, made))
+            .map(|archive| archive.name),
         pending_restore: crate::services::backup::pending_restore(&state.config),
         free_when_low: data_disk_low(&state.config),
         replaced_bytes: crate::services::backup::replaced_database(&state.config)
@@ -1281,28 +1294,11 @@ async fn on_disk(state: &AppState) -> OnDisk {
     tokio::task::spawn_blocking(read).await.unwrap_or_default()
 }
 
-/// No archive for twice the interval since `last`. An installation younger than that has not
-/// missed one yet.
-async fn backup_overdue(
-    state: &AppState,
-    last: Option<jiff::Timestamp>,
-    hours: i64,
-) -> AppResult<bool> {
+/// No archive for twice the interval `since` the last one, or since the database was made: an
+/// installation younger than that has not missed one yet.
+fn backup_overdue(since: Option<jiff::Timestamp>, hours: i64) -> bool {
     let limit = jiff::SignedDuration::from_hours(2 * hours);
-    let since = match last {
-        Some(taken) => taken,
-        None => {
-            let installed: Option<String> =
-                sqlx::query_scalar("SELECT MIN(applied_at) FROM _migrations")
-                    .fetch_one(&state.pool)
-                    .await?;
-            match installed.as_deref().and_then(crate::services::routing::parse_timestamp) {
-                Some(installed) => installed,
-                None => return Ok(false),
-            }
-        }
-    };
-    Ok(jiff::Timestamp::now().duration_since(since) > limit)
+    since.is_some_and(|since| jiff::Timestamp::now().duration_since(since) > limit)
 }
 
 /// The bytes left on the data folder's disk, when too few for the next backup and the database's

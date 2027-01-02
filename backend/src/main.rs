@@ -28,6 +28,7 @@ mod listener;
 mod localization;
 mod logging;
 mod models;
+mod names;
 mod paths;
 mod process;
 mod race;
@@ -57,6 +58,7 @@ pub(crate) async fn open_storage(
     if services::backup::apply_pending_restore(config).await? {
         info!("A staged backup was restored");
     }
+    services::backup::warn_of_a_lost_database(config);
 
     // A declared ROUTARR_API_KEY outranks the generated file, which the other modes only read.
     let api_key = if config.api_key.is_none() && config.auth_mode == AuthMode::ApiKey {

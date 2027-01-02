@@ -25,9 +25,23 @@ docker compose pull && docker compose up -d
 
 A start that applies new migrations archives the database first, once per release, as
 `routarr-backup-<date>-pre-<version>.zip`, kept until you delete it: no retention count prunes
-it. Going back to an earlier release, by naming its version in `image:`, works while it knows
-every migration the database holds. When a start refuses the database, it names an archive it
-can open: restore that one with the server stopped, as below.
+it. Coming from a release older than 0.1.5, start 0.1.5 once on the same folder before a later
+one, which refuses that database and says so.
+
+Going back to an earlier release takes only its version in `image:` while that release knows every
+migration the database holds. Otherwise, restore the archive taken before the upgrade first, with
+the newer release still named in `image:`, then name the earlier one and run
+`docker compose up -d`:
+
+```bash
+docker compose stop routarr
+docker compose run --rm routarr /app/routarr restore routarr-backup-<date>-pre-<version>.zip
+```
+
+What changed since that archive is lost. A release that cannot open the database refuses to
+start: from 0.2.0 it names an archive it can open and restores it with the same command, while
+0.1.5 names none and has no `restore` command, so go back to it in the order above. 0.1.5 also
+looks for its folder at `/data`, unless `ROUTARR_DB_PATH` names another place.
 
 ## Backups and restore
 
@@ -264,6 +278,11 @@ output.
   folder it cannot write or a database a newer release migrated, for instance. A configuration
   it refuses ends it with the status 78, which a service manager can be told not to restart on,
   as systemd's `RestartPreventExitStatus=78` does.
+- **It opens on an empty library:** it found no database, or an empty one, and made a new one.
+  The log says so at that start, and a warning in the interface names the newest backup taken
+  before it. Check that the folder mounted at `/config` is the right one, then
+  [restore that backup](#backups-and-restore). The backups of the new database never push out the
+  earlier ones, which stay until you restore one or delete them.
 - **Every save answers 403 behind a proxy:** the proxy does not forward the public host, see
   [Behind a reverse proxy](#behind-a-reverse-proxy).
 - **The interface sends you to the server log:** the same command shows the line it means.
