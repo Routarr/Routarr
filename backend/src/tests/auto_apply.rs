@@ -107,8 +107,10 @@ async fn a_media_with_no_files_yet_is_routed_without_asking() {
 /// in the old folder and Radarr would report the film missing.
 #[tokio::test]
 async fn a_film_that_got_its_file_since_the_sync_is_not_moved_unattended() {
-    // The sync saw no file, and Radarr has imported one since.
+    // The sync saw no file, and Radarr has imported one since. Its destination answers, or the
+    // move is left for that before the film is read again.
     let arr = FakeArr::start().await;
+    arr.wake("/movies/anime");
     let app = TestApp::one_film_to_move(&arr, false).await;
     app.store_setting("auto_apply_enabled", "true").await;
     app.store_setting("global_dry_run", "false").await;
@@ -124,6 +126,8 @@ async fn a_film_that_got_its_file_since_the_sync_is_not_moved_unattended() {
 
     assert!(matches!(outcome, AutoApplyOutcome::NothingToApply), "got {outcome:?}");
     assert!(arr.recorded().writes.is_empty(), "the film was moved without its file");
+    let reads = arr.recorded().reads.clone();
+    assert!(reads.contains(&"/api/v3/movie/10".to_string()), "never read again: {reads:?}");
     let pending: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM decisions WHERE status = 'pending'")
             .fetch_one(&app.state.pool)
