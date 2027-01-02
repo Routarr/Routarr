@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} artık bu başlığı içermiyor.",
   "ErrorMoveUndone": "{arr} başlığı yeniden {path} konumunda tutuyor: ya dosyaları taşınamadı ya da {arr} başlığı yenilerken eski klasörü geri koydu. Dosyaların hangi klasörde olduğunu kontrol edin.",
   "ErrorMoveSourceUnseen": "{arr}, dosyaların bulunduğu {path} klasörünü göremiyor. Hiçbir şey taşınmadı.",
+  "ErrorMoveDestinationTaken": "{arr}, yeni klasörde zaten bulunan {path} dosyasının üzerine yazardı. Hiçbir şey taşınmadı.",
+  "ErrorMoveInterrupted": "Taşıma tamamlanmadı: {folder} konumunda hâlâ dosyalar var, {arr} ise başlığı artık {path} konumunda tutuyor. Herhangi bir şeyi taşımadan veya silmeden önce iki klasörü karşılaştırın.",
   "ErrorMoveInstanceRemoved": "Taşıma onaylanmadan önce {arr} Routarr'dan kaldırıldı.",
   "ErrorNotEnoughSpaceShared": "{paths} aynı birimde bulunuyor: birlikte {needed} alacaklar, birim ise {free} boş alan bildiriyor.",
   "SigningSecretUnreadable": "İmzalama gizli anahtarı bu kurulumun anahtarıyla açılamıyor, bu nedenle hiçbir bildirim gönderilmiyor. Gizli anahtarı değiştirin.",

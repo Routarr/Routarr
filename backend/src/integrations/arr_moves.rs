@@ -6,8 +6,9 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{send_json, send_ok};
+use super::{DirectoryListing, Listed, send_json, send_ok};
 use crate::error::AppResult;
+use crate::paths::same;
 
 /// One Arr's API, as a move reaches it.
 pub(crate) struct Api<'a> {
@@ -51,6 +52,13 @@ impl Api<'_> {
             }
         }
         let path = join_path(root, &folder_name(&record));
+        // An Arr deletes a file of the destination to write one of the same name over it.
+        if let Some(from) = from.as_deref().filter(|from| move_files && !same(from, &path))
+            && let Some(file) = self.written_over(from, &path).await?
+        {
+            let taken = crate::error::Upstream::DestinationTaken;
+            return Err(super::upstream(self.service, 0, taken, file));
+        }
         record["rootFolderPath"] = Value::String(root.to_string());
         record["path"] = Value::String(path.clone());
 
@@ -63,6 +71,50 @@ impl Api<'_> {
         )
         .await?;
         Ok(Repointed { from, to: path })
+    }
+
+    /// The first file folder `to` holds that a move of folder `from` onto it would write over,
+    /// however deep. A destination not there yet, the usual one, costs one request.
+    async fn written_over(&self, from: &str, to: &str) -> AppResult<Option<String>> {
+        let mut folders = vec![(from.to_string(), to.to_string())];
+        while let Some((from, to)) = folders.pop() {
+            let held = self.contents(&to).await?;
+            if held.files.is_empty() && held.directories.is_empty() {
+                continue;
+            }
+            let moved = self.contents(&from).await?;
+            let met = |listed: &[Listed], moved: &Listed| {
+                let there = join_path(&to, &moved.name);
+                listed.iter().any(|held| same(&held.path, &there)).then_some(there)
+            };
+            if let Some(file) = moved.files.iter().find_map(|file| met(&held.files, file)) {
+                return Ok(Some(file));
+            }
+            folders.extend(moved.directories.iter().filter_map(|folder| {
+                met(&held.directories, folder).map(|there| (folder.path.clone(), there))
+            }));
+        }
+        Ok(None)
+    }
+
+    /// Whether folder `path` holds a file, however deep. One the Arr cannot see holds none.
+    pub async fn holds_a_file(&self, path: &str) -> AppResult<bool> {
+        let mut folders = vec![path.to_string()];
+        while let Some(folder) = folders.pop() {
+            let held = self.contents(&folder).await?;
+            if !held.files.is_empty() {
+                return Ok(true);
+            }
+            folders.extend(held.directories.into_iter().map(|folder| folder.path));
+        }
+        Ok(false)
+    }
+
+    /// What folder `path` holds, its closing separator kept: both Arrs cut the query after the
+    /// last one and list what is left.
+    async fn contents(&self, path: &str) -> AppResult<DirectoryListing> {
+        let query = [("path", join_path(path, "")), ("includeFiles", "true".to_string())];
+        send_json(self.service, self.get("/api/v3/filesystem").query(&query)).await
     }
 
     /// The moves among the commands the Arr lists: queued, running, and

@@ -289,6 +289,11 @@ impl RadarrClient {
         self.api().title_in_hand(movie_id).await
     }
 
+    /// Whether Radarr sees a file in this folder (`Api::holds_a_file`).
+    pub async fn holds_a_file(&self, path: &str) -> AppResult<bool> {
+        self.api().holds_a_file(path).await
+    }
+
     fn api(&self) -> Api<'_> {
         Api {
             service: SERVICE,

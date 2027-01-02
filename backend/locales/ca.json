@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} ja no té aquest títol.",
   "ErrorMoveUndone": "{arr} té el títol a {path} un altre cop: o bé no se n'han pogut moure els fitxers, o bé {arr} ha tornat a posar la carpeta antiga en actualitzar el títol. Comprova quina carpeta té els fitxers.",
   "ErrorMoveSourceUnseen": "{arr} no veu {path}, la carpeta on són els fitxers. No s'ha mogut res.",
+  "ErrorMoveDestinationTaken": "{arr} sobreescriuria {path}, un fitxer que ja és a la carpeta nova. No s'ha mogut res.",
+  "ErrorMoveInterrupted": "El moviment no ha acabat: encara hi ha fitxers a {folder}, mentre que {arr} ara té el títol a {path}. Compara les dues carpetes abans de moure o suprimir res.",
   "ErrorMoveInstanceRemoved": "{arr} s'ha eliminat de Routarr abans de confirmar el moviment.",
   "ErrorNotEnoughSpaceShared": "{paths} són en un mateix volum: en conjunt rebrien {needed}, i aquest declara {free} lliures.",
   "SigningSecretUnreadable": "El secret de signatura no es pot obrir amb la clau d'aquesta instal·lació, així que no s'envia cap notificació. Substitueix el secret.",

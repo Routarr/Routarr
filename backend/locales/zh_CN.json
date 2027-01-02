@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} 中已不再有此作品。",
   "ErrorMoveUndone": "{arr} 中该作品再次位于 {path}：可能是其文件无法移动，或是 {arr} 在刷新该作品时恢复了旧目录。请检查其文件位于哪个目录。",
   "ErrorMoveSourceUnseen": "{arr} 看不到文件所在的目录 {path}。未移动任何内容。",
+  "ErrorMoveDestinationTaken": "{arr} 会覆盖新目录中已有的文件 {path}。未移动任何内容。",
+  "ErrorMoveInterrupted": "移动未完成：{folder} 中仍有文件，而 {arr} 中该作品现在位于 {path}。在移动或删除任何内容之前，请比较这两个目录。",
   "ErrorMoveInstanceRemoved": "在移动被确认之前，{arr} 已从 Routarr 中移除。",
   "ErrorNotEnoughSpaceShared": "{paths} 位于同一卷上：它们合计将接收 {needed}，而该卷报告可用空间为 {free}。",
   "SigningSecretUnreadable": "本安装的密钥无法打开签名密钥，因此不会发送任何通知。请替换签名密钥。",

@@ -135,6 +135,231 @@ async fn a_move_whose_folder_the_arr_cannot_see_is_not_recorded_as_moved() {
     assert_eq!(totoro_path(&app).await, BEFORE);
 }
 
+/// A kind of Arr holding one title whose move to its anime folder is ready, and the folders the
+/// move leaves and reaches.
+struct Ready {
+    app: TestApp,
+    decision: String,
+    /// The title's id in the Arr.
+    item: i64,
+    before: &'static str,
+    after: &'static str,
+}
+
+/// Cowboy Bebop on a Sonarr, its move ready.
+async fn series_ready(arr: &FakeArr) -> Ready {
+    let app = TestApp::new().await;
+    app.seed_instance_at("inst-1", "sonarr", &arr.base_url).await;
+    app.execute(&[
+        "INSERT INTO categories (id, name) VALUES ('cat-anime', 'anime')",
+        "INSERT INTO root_folders (id, instance_id, arr_id, path, accessible, category)
+         VALUES ('rf-ts', 'inst-1', 1, '/tv/standard', 1, 'standard'),
+                ('rf-ta', 'inst-1', 2, '/tv/anime', 1, 'anime')",
+        "INSERT INTO media (id, instance_id, arr_id, media_type, title, current_path,
+                            current_root_folder, monitored, has_files)
+         VALUES ('m-1', 'inst-1', 20, 'series', 'Cowboy Bebop',
+                 '/tv/standard/Cowboy Bebop (1998)', '/tv/standard', 1, 1)",
+        "INSERT INTO overrides (id, media_id, target_category) VALUES ('o-20', 'm-1', 'anime')",
+    ])
+    .await;
+    app.store_setting("global_dry_run", "false").await;
+    app.simulate().await;
+    let decision = pending_move(&app).await.expect("a move proposed");
+    let (before, after) = ("/tv/standard/Cowboy Bebop (1998)", "/tv/anime/Cowboy Bebop (1998)");
+    Ready { app, decision, item: 20, before, after }
+}
+
+/// One title ready to move on a Radarr, then one on a Sonarr.
+async fn ready_on(kind: &str, arr: &FakeArr) -> Ready {
+    if kind == "sonarr" {
+        return series_ready(arr).await;
+    }
+    let (app, decision) = one_move_ready(arr).await;
+    Ready { app, decision, item: 10, before: BEFORE, after: AFTER }
+}
+
+/// The move the last simulation proposes for the one title, if any.
+async fn pending_move(app: &TestApp) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT id FROM decisions WHERE media_id = 'm-1' AND action = 'move'
+            AND status = 'pending' AND superseded = 0",
+    )
+    .fetch_optional(&app.state.pool)
+    .await
+    .unwrap()
+}
+
+async fn revert_with_files(app: &TestApp, decision_id: &str) -> executor::ApplyReport {
+    executor::revert_decisions(
+        &app.state,
+        &[decision_id.to_string()],
+        true,
+        &executor::Confirmed::all(),
+        &Attribution::manual(None),
+    )
+    .await
+    .unwrap()
+}
+
+/// Both Arrs write the new path before they copy, and one killed meanwhile neither resumes the
+/// move nor lists it again: the path alone reads as a move made.
+#[tokio::test]
+async fn a_move_the_arr_was_killed_during_is_recorded_as_failed() {
+    for kind in ["radarr", "sonarr"] {
+        let arr = FakeArr::start().await;
+        let Ready { app, decision: id, item, before, after } = ready_on(kind, &arr).await;
+        arr.dying_while_it_moves(item);
+
+        let report = apply_with_files(&app, &id).await;
+
+        assert_eq!((report.applied, report.failed), (0, 1), "{kind}: {report:?}");
+        let (status, reason) = decision(&app, &id).await;
+        assert_eq!(status, "failed", "{kind}");
+        let reason = reason.unwrap_or_default();
+        assert!(reason.contains(before) && reason.contains(after), "{kind}: {reason}");
+        assert_eq!(totoro_path(&app).await, after, "{kind}: the row left where the Arr holds it");
+
+        let reverted = revert_with_files(&app, &id).await;
+        assert_eq!((reverted.applied, reverted.skipped), (0, 1), "{kind}: {reverted:?}");
+        assert_eq!(arr.recorded().writes.len(), 1, "{kind}: the files left were written over");
+    }
+}
+
+/// The same once the run stopped following the move, which the next sync settles.
+#[tokio::test]
+async fn a_requested_move_the_arr_was_killed_during_is_failed_by_the_next_sync() {
+    for kind in ["radarr", "sonarr"] {
+        let arr = FakeArr::start().await;
+        arr.moving_for(STALLED);
+        let Ready { app, decision: id, item, before, .. } = ready_on(kind, &arr).await;
+        arr.dying_while_it_moves(item);
+        let app = app.with_move_wait(Duration::from_millis(1));
+        let report = apply_with_files(&app, &id).await;
+        assert_eq!(report.moving, 1, "{kind}: {report:?}");
+        tokio::time::sleep(STALLED).await;
+
+        sync(&app).await;
+
+        let (status, reason) = decision(&app, &id).await;
+        assert_eq!(status, "failed", "{kind}: {reason:?}");
+        assert!(reason.unwrap_or_default().contains(before), "{kind}");
+    }
+}
+
+/// An Arr lists a command for a few minutes once ended, and none from before it started: a move
+/// it no longer speaks of is made when its files left.
+#[tokio::test]
+async fn a_move_the_arr_lists_no_more_is_confirmed_once_its_files_left() {
+    for kind in ["radarr", "sonarr"] {
+        let arr = FakeArr::start().await;
+        arr.forget_ended_commands();
+        let Ready { app, decision: id, .. } = ready_on(kind, &arr).await;
+
+        let report = apply_with_files(&app, &id).await;
+
+        assert_eq!((report.applied, report.failed), (1, 0), "{kind}: {report:?}");
+        assert_eq!(decision(&app, &id).await.0, "applied", "{kind}");
+    }
+
+    let arr = FakeArr::start().await;
+    arr.forget_ended_commands();
+    arr.moving_for(STALLED);
+    let Ready { app, decision: id, .. } = ready_on("sonarr", &arr).await;
+    let app = app.with_move_wait(Duration::from_millis(1));
+    assert_eq!(apply_with_files(&app, &id).await.moving, 1);
+    tokio::time::sleep(STALLED).await;
+    sync(&app).await;
+    assert_eq!(decision(&app, &id).await.0, "applied", "settled by the sync");
+}
+
+/// A title moved in the Arr since the last sync is where the move puts it, with its own files.
+#[tokio::test]
+async fn a_title_the_arr_already_moved_is_recorded_as_moved() {
+    let arr = FakeArr::start().await;
+    arr.forget_ended_commands();
+    let (app, id) = one_move_ready(&arr).await;
+    arr.edit_movie(serde_json::json!({ "path": AFTER, "rootFolderPath": "/movies/anime" }));
+
+    let report = apply_with_files(&app, &id).await;
+
+    assert_eq!((report.applied, report.failed), (1, 0), "{report:?}");
+    assert_eq!(totoro_path(&app).await, AFTER);
+}
+
+/// A title repointed without its files leaves them in the old folder, and a sync settling it
+/// takes that for the move asked.
+#[tokio::test]
+async fn a_requested_repoint_is_confirmed_with_its_files_where_they_were() {
+    let arr = FakeArr::start().await;
+    let (app, id) = one_move_ready(&arr).await;
+    arr.hold_file(&format!("{BEFORE}/My Neighbor Totoro (1988).mkv"));
+    // As a stop between the Arr's answer and the record leaves it.
+    arr.edit_movie(serde_json::json!({ "path": AFTER, "rootFolderPath": "/movies/anime" }));
+    app.execute(&["UPDATE decisions SET status = 'requested', applied_at = datetime('now')"]).await;
+
+    sync(&app).await;
+
+    assert_eq!(decision(&app, &id).await.0, "applied");
+}
+
+/// Both Arrs delete a file of the destination to write one of the same name.
+#[tokio::test]
+async fn a_move_onto_a_file_of_the_same_name_is_not_sent() {
+    for (kind, file) in [
+        ("radarr", "/movies/anime/My Neighbor Totoro (1988)/My Neighbor Totoro (1988).mkv"),
+        ("sonarr", "/tv/anime/Cowboy Bebop (1998)/Season 01/Cowboy Bebop (1998).mkv"),
+    ] {
+        let arr = FakeArr::start().await;
+        let Ready { app, decision: id, before, after, .. } = ready_on(kind, &arr).await;
+        arr.hold_file(file);
+
+        let report = apply_with_files(&app, &id).await;
+
+        assert_eq!((report.applied, report.failed), (0, 1), "{kind}: {report:?}");
+        assert!(arr.recorded().writes.is_empty(), "{kind}: the file was written over");
+        let (status, reason) = decision(&app, &id).await;
+        assert_eq!(status, "failed", "{kind}");
+        let reason = reason.unwrap_or_default();
+        assert!(reason.contains(&format!("Fake {kind}")) && reason.contains(file), "{reason}");
+        assert_eq!(totoro_path(&app).await, before, "{kind}");
+
+        // Out of the way, and other files of the folder in no one's.
+        arr.remove_file(file);
+        arr.hold_file(&format!("{after}/Season 01/notes.txt"));
+        app.simulate().await;
+        let id = pending_move(&app).await.expect("proposed again");
+        let report = apply_with_files(&app, &id).await;
+        assert_eq!((report.applied, report.failed), (1, 0), "{kind}: {report:?}");
+    }
+}
+
+/// A revert carries files as a move does, back to a folder that may hold the title's own.
+#[tokio::test]
+async fn a_revert_onto_a_file_of_the_same_name_is_not_sent() {
+    for (kind, name) in [
+        ("radarr", "My Neighbor Totoro (1988).mkv"),
+        ("sonarr", "Season 01/Cowboy Bebop (1998).mkv"),
+    ] {
+        let arr = FakeArr::start().await;
+        let Ready { app, decision: id, before, after, .. } = ready_on(kind, &arr).await;
+        assert_eq!(apply_with_files(&app, &id).await.applied, 1, "{kind}");
+        let file = format!("{before}/{name}");
+        arr.hold_file(&file);
+
+        let report = revert_with_files(&app, &id).await;
+
+        assert_eq!((report.applied, report.failed), (0, 1), "{kind}: {report:?}");
+        assert!(report.errors[0].message.contains(&file), "{kind}: {report:?}");
+        assert_eq!(arr.recorded().writes.len(), 1, "{kind}: the file was written over");
+        assert_eq!(decision(&app, &id).await.0, "applied", "{kind}: the move still stands");
+        assert_eq!(totoro_path(&app).await, after, "{kind}");
+
+        arr.remove_file(&file);
+        let report = revert_with_files(&app, &id).await;
+        assert_eq!((report.applied, report.failed), (1, 0), "{kind}: {report:?}");
+    }
+}
+
 /// A title with no file yet has no folder to see, and moves.
 #[tokio::test]
 async fn a_title_without_files_moves_whatever_the_arr_sees_of_its_folder() {
