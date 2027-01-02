@@ -227,6 +227,9 @@ pub enum Upstream {
     /// The Arr cannot see the folder holding the files of a title to move, `message` naming it.
     /// Both Arrs skip such a move and report it done, so nothing is sent.
     SourceUnseen,
+    /// The destination of a title to move holds a file the move would write over, `message`
+    /// naming it. Nothing is sent.
+    DestinationTaken,
 }
 
 /// What stopped a request before any usable answer.
@@ -298,6 +301,11 @@ fn describe_external(service: &str, status: u16, kind: &Upstream, message: &str)
         Upstream::SourceUnseen => {
             format!("{service} cannot see {said}, the folder the files are in. Nothing was moved")
         }
+        Upstream::DestinationTaken => {
+            format!(
+                "{service} would overwrite {said}, already in the new folder. Nothing was moved"
+            )
+        }
     }
 }
 
@@ -333,6 +341,9 @@ fn told_external(service: &str, status: u16, kind: &Upstream, message: &str) -> 
         Upstream::NotListed => with_detail("UpstreamNotListed", "UpstreamNotListedSaid"),
         Upstream::SourceUnseen => {
             Told::new("ErrorMoveSourceUnseen").with("arr", service).with("path", said)
+        }
+        Upstream::DestinationTaken => {
+            Told::new("ErrorMoveDestinationTaken").with("arr", service).with("path", said)
         }
     }
 }
@@ -589,6 +600,7 @@ mod tests {
             (429, Upstream::QuotaSpent, ""),
             (0, Upstream::NotListed, "the path did not change"),
             (0, Upstream::SourceUnseen, "/movies/standard/Totoro"),
+            (0, Upstream::DestinationTaken, "/movies/anime/Totoro/Totoro.mkv"),
         ];
         for (status, kind, message) in &kinds {
             let said = describe_external("OMDb", *status, kind, message);

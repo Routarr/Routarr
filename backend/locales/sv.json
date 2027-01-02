@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} har inte längre den här titeln.",
   "ErrorMoveUndone": "{arr} har titeln i {path} igen: antingen kunde dess filer inte flyttas, eller så lade {arr} tillbaka den gamla mappen när titeln uppdaterades. Kontrollera vilken mapp som har filerna.",
   "ErrorMoveSourceUnseen": "{arr} kan inte se {path}, mappen där filerna finns. Ingenting flyttades.",
+  "ErrorMoveDestinationTaken": "{arr} skulle skriva över {path}, en fil som redan finns i den nya mappen. Ingenting flyttades.",
+  "ErrorMoveInterrupted": "Flytten blev inte klar: det finns fortfarande filer i {folder}, medan {arr} nu har titeln i {path}. Jämför de två mapparna innan du flyttar eller tar bort något.",
   "ErrorMoveInstanceRemoved": "{arr} togs bort från Routarr innan flytten bekräftades.",
   "ErrorNotEnoughSpaceShared": "{paths} ligger på samma volym: tillsammans skulle de ta emot {needed}, och den rapporterar {free} ledigt.",
   "SigningSecretUnreadable": "Signeringshemligheten kan inte dekrypteras med den här installationens nyckel, så inga aviseringar skickas. Ersätt hemligheten.",

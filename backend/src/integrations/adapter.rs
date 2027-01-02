@@ -279,6 +279,14 @@ impl ArrAdapter {
         }
     }
 
+    /// Whether the Arr sees a file in this folder, however deep.
+    pub async fn holds_a_file(&self, path: &str) -> AppResult<bool> {
+        match self {
+            Self::Radarr(c) => c.holds_a_file(path).await,
+            Self::Sonarr(c) => c.holds_a_file(path).await,
+        }
+    }
+
     /// Whether the Arr is refreshing, rescanning or moving the title, which would write its old
     /// path back over a move.
     pub async fn title_in_hand(&self, arr_id: i64) -> AppResult<bool> {

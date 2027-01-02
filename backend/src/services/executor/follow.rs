@@ -23,6 +23,11 @@ pub(super) struct Sent {
 }
 
 impl Sent {
+    /// The folder the files were in, named as a move names one when the Arr gave none.
+    fn source(&self) -> Option<String> {
+        self.from.clone().or_else(|| self.mv.from.as_deref().map(|root| under(root, &self.path)))
+    }
+
     pub(super) fn moved(&self, instance: &str, status: &'static str) -> Moved {
         let to = (status != "failed").then(|| self.path.clone());
         Moved::of(&self.mv, Some(instance), self.from.clone(), to, status)
@@ -161,7 +166,17 @@ async fn settle(
             Err(_) => return Some(sent),
         },
     };
-    match undone(arr, command, held.as_ref(), &sent.mv.to, UNDONE) {
+    let (failure, held) = match undone(arr, command, held.as_ref(), &sent.mv.to, UNDONE) {
+        Some(reason) => (Some(reason), held.flatten()),
+        // Held in its target, as its row already says.
+        None => {
+            match left_behind(adapter, arr, command, sent.source().as_deref(), &sent.path).await {
+                Ok(reason) => (reason, None),
+                Err(_) => return Some(sent),
+            }
+        }
+    };
+    match failure {
         None => {
             record_confirmed(&state.pool, &sent.mv, direction).await;
             report.applied += 1;
@@ -169,8 +184,7 @@ async fn settle(
         }
         Some(reason) => {
             let failed = Said::told(&reason, localizer);
-            let held = held.as_ref().and_then(Option::as_ref);
-            record_failure(state, &sent.mv, &failed, held, direction, by).await;
+            record_failure(state, &sent.mv, &failed, held.as_ref(), direction, by).await;
             count_failure(report, &sent.mv, &failed);
             report.note(sent.moved(arr, "failed"));
         }
@@ -223,6 +237,26 @@ pub(super) fn undone(
     }
 }
 
+/// Why a move with files is not done though the Arr holds the title in its target, `path`: files
+/// are still in the folder it left, `from`. An Arr writes the new path before it copies, and one
+/// killed meanwhile neither resumes the move nor lists its command, so a move with no command
+/// seen to complete is judged on its files.
+async fn left_behind(
+    adapter: &ArrAdapter,
+    arr: &str,
+    command: Option<&MoveCommand>,
+    from: Option<&str>,
+    path: &str,
+) -> AppResult<Option<Told>> {
+    let completed = command.is_some_and(|command| command.state == CommandState::Completed);
+    let Some(from) = from.filter(|from| !completed && !crate::paths::same(from, path)) else {
+        return Ok(None);
+    };
+    Ok(adapter.holds_a_file(from).await?.then(|| {
+        Told::new("ErrorMoveInterrupted").with("arr", arr).with("folder", from).with("path", path)
+    }))
+}
+
 /// How a move the Arr took and then undid is worded: its files could not follow.
 pub(super) const UNDONE: &str = "ErrorMoveUndone";
 
@@ -245,6 +279,9 @@ pub(super) struct RequestedRow {
     tmdb_id: Option<i64>,
     tvdb_id: Option<i64>,
     imdb_id: Option<String>,
+    /// Whether the Arr took the move with its files, which its log line tells: a repoint writes
+    /// one only once applied.
+    with_files: bool,
 }
 
 /// Settle the moves an apply left `requested` on `instance` after a sync: one in its target with
@@ -258,7 +295,11 @@ pub async fn settle_requested(
     let rows: Vec<RequestedRow> = sqlx::query_as(
         "SELECT d.id AS decision_id, d.media_id, d.media_title, d.current_root_folder,
                 d.target_root_folder, d.reverted_at IS NOT NULL AS reverting, m.arr_id,
-                m.current_path, m.media_type, m.tmdb_id, m.tvdb_id, m.imdb_id
+                m.current_path, m.media_type, m.tmdb_id, m.tvdb_id, m.imdb_id,
+                EXISTS (SELECT 1 FROM execution_logs sent
+                         WHERE sent.decision_id = d.id AND sent.success = 1
+                           AND sent.action = CASE WHEN d.reverted_at IS NULL
+                                                  THEN 'move' ELSE 'revert' END) AS with_files
            FROM decisions d
            LEFT JOIN media m ON m.id = d.media_id
           WHERE d.instance_id = ? AND d.status = 'requested'",
@@ -316,15 +357,29 @@ pub async fn settle_requested(
                 }
             },
         };
-        match undone(&instance.name, command, held.as_ref(), &mv.to, NOT_MADE) {
+        let (failure, held) = match undone(&instance.name, command, held.as_ref(), &mv.to, NOT_MADE)
+        {
+            Some(reason) => (Some(reason), held.flatten()),
+            None => {
+                let from = from_path.as_deref().filter(|_| row.with_files);
+                let to = to_path.as_deref().unwrap_or(&mv.to);
+                match left_behind(&adapter, &instance.name, command, from, to).await {
+                    Ok(reason) => (reason, None),
+                    Err(e) => {
+                        warn!(instance = %instance.name, "The files of a requested move could not be looked for: {e}");
+                        continue;
+                    }
+                }
+            }
+        };
+        match failure {
             None => {
                 record_confirmed(&state.pool, &mv, direction).await;
                 settled.push(Moved::of(&mv, named, from_path, to_path, "applied"));
             }
             Some(reason) => {
-                let (failed, held) =
-                    (Said::told(&reason, &localizer), held.as_ref().and_then(Option::as_ref));
-                record_failure(state, &mv, &failed, held, direction, by).await;
+                let failed = Said::told(&reason, &localizer);
+                record_failure(state, &mv, &failed, held.as_ref(), direction, by).await;
                 settled.push(Moved::of(&mv, named, from_path, None, "failed"));
             }
         }

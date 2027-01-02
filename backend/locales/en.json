@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} no longer holds this title.",
   "ErrorMoveUndone": "{arr} holds the title in {path} again: either its files could not be moved, or {arr} put the old folder back while refreshing the title. Check which folder holds its files.",
   "ErrorMoveSourceUnseen": "{arr} cannot see {path}, the folder the files are in. Nothing was moved.",
+  "ErrorMoveDestinationTaken": "{arr} would overwrite {path}, a file already in the new folder. Nothing was moved.",
+  "ErrorMoveInterrupted": "The move did not finish: files are still in {folder}, while {arr} now holds the title in {path}. Compare both folders before you move or delete anything.",
   "ErrorMoveInstanceRemoved": "{arr} was removed from Routarr before the move was confirmed.",
   "ErrorNotEnoughSpaceShared": "{paths} sit on one volume: together they would receive {needed}, and it reports {free} free.",
   "SigningSecretUnreadable": "The signing secret cannot be opened with this installation's key, so no notification is sent. Replace the secret.",

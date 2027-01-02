@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} nu mai are acest titlu.",
   "ErrorMoveUndone": "{arr} are titlul în {path}: fie fișierele sale nu au putut fi mutate, fie {arr} a pus la loc vechiul dosar în timp ce reîmprospăta titlul. Verifică în ce dosar se află fișierele.",
   "ErrorMoveSourceUnseen": "{arr} nu vede {path}, dosarul în care se află fișierele. Nu a fost mutat nimic.",
+  "ErrorMoveDestinationTaken": "{arr} ar suprascrie {path}, un fișier aflat deja în dosarul nou. Nu a fost mutat nimic.",
+  "ErrorMoveInterrupted": "Mutarea nu s-a încheiat: mai sunt fișiere în {folder}, în timp ce {arr} are acum titlul în {path}. Compară cele două dosare înainte să muți sau să ștergi ceva.",
   "ErrorMoveInstanceRemoved": "{arr} a fost eliminat din Routarr înainte ca mutarea să fie confirmată.",
   "ErrorNotEnoughSpaceShared": "{paths} se află pe același volum: împreună ar primi {needed}, iar acesta raportează {free} liberi.",
   "SigningSecretUnreadable": "Secretul de semnare nu poate fi deschis cu cheia acestei instalări, deci nu se trimite nicio notificare. Înlocuiește secretul.",
