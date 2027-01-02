@@ -124,10 +124,13 @@ async fn run(state: &AppState, folder: PathBuf, by: &Attribution) -> AppResult<C
         job.fail_with(busy.clone()).await;
         return refused(busy).await;
     };
-    let read = (adopted(state, &folder).await, super::kept(state).await, ours(state).await);
-    let (adopted, keep, ours) = match read {
-        (Ok(adopted), Ok(keep), Ok(ours)) => (adopted, keep, ours),
-        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
+    let read = async {
+        let (adopted, ours) = (adopted(state, &folder).await?, ours(state).await?);
+        Ok((adopted, super::kept(state).await?, crate::db::made_at(&state.pool).await?, ours))
+    };
+    let (adopted, keep, made, ours) = match read.await {
+        Ok(read) => read,
+        Err(e) => {
             job.fail(&e).await;
             return Err(e);
         }
@@ -139,6 +142,7 @@ async fn run(state: &AppState, folder: PathBuf, by: &Attribution) -> AppResult<C
         names: super::list(state).into_iter().map(|file| file.name).collect(),
         adopted,
         keep,
+        made,
         ours,
     };
     let left = Arc::new(Left::default());
@@ -224,6 +228,8 @@ struct Pass {
     names: Vec<String>,
     adopted: bool,
     keep: usize,
+    /// When the database was made: what is older is pruned from neither folder.
+    made: Option<jiff::Timestamp>,
     /// The archives this database copied, the only ones it may remove from the folder.
     ours: HashSet<String>,
 }
@@ -270,7 +276,7 @@ fn record_once_ended<T: Send + 'static>(
 /// What `run` does, on a blocking thread: any call here may wait on the share. What it leaves
 /// lands in `left` at once, and the bytes it copies in `written` as the share takes them.
 fn bring_level(pass: Pass, left: &Left, written: &AtomicU64) -> Result<CopyReport, Refusal> {
-    let Pass { source, data, folder, names, adopted, keep, mut ours } = pass;
+    let Pass { source, data, folder, names, adopted, keep, made, mut ours } = pass;
     let folder = folder.as_path();
     if !folder.is_dir() {
         return Err(Refusal::Missing);
@@ -304,7 +310,7 @@ fn bring_level(pass: Pass, left: &Left, written: &AtomicU64) -> Result<CopyRepor
             std::fs::remove_file(folder.join(stale)).map_err(failed)?;
         }
     }
-    super::prune_in(folder, keep, Some(&ours));
+    super::prune_in(folder, keep, made, Some(&ours));
 
     report.present = listed(folder).map_err(failed)?;
     Ok(report)

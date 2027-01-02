@@ -884,7 +884,7 @@ async fn offline_warnings(
         ));
     }
 
-    let made = database_made_at(state).await?;
+    let made = crate::db::made_at(&state.pool).await?;
     let disk = on_disk(state, made).await;
     if settings.bool("backup_enabled") {
         let last: Option<String> = sqlx::query_scalar(
@@ -1292,14 +1292,6 @@ async fn on_disk(state: &AppState, made: Option<jiff::Timestamp>) -> OnDisk {
             .map(|kept| kept.size_bytes),
     };
     tokio::task::spawn_blocking(read).await.unwrap_or_default()
-}
-
-/// When the database was first made, which a restore and an upgrade carry over.
-async fn database_made_at(state: &AppState) -> AppResult<Option<jiff::Timestamp>> {
-    let made: Option<String> = sqlx::query_scalar("SELECT MIN(applied_at) FROM _migrations")
-        .fetch_one(&state.pool)
-        .await?;
-    Ok(made.as_deref().and_then(crate::services::routing::parse_timestamp))
 }
 
 /// No archive for twice the interval `since` the last one, or since the database was made: an

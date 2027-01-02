@@ -281,7 +281,8 @@ output.
 - **It opens on an empty library:** it found no database, or an empty one, and made a new one.
   The log says so at that start, and a warning in the interface names the newest backup taken
   before it. Check that the folder mounted at `/config` is the right one, then
-  [restore that backup](#backups-and-restore).
+  [restore that backup](#backups-and-restore). The backups of the new database never push out the
+  earlier ones, which stay until you restore one or delete them.
 - **Every save answers 403 behind a proxy:** the proxy does not forward the public host, see
   [Behind a reverse proxy](#behind-a-reverse-proxy).
 - **The interface sends you to the server log:** the same command shows the line it means.

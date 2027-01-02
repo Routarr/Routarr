@@ -425,6 +425,13 @@ pub async fn checkpoint_and_close(pool: &SqlitePool) {
     }
 }
 
+/// When the database was first made, which a restore and an upgrade carry over.
+pub async fn made_at(pool: &SqlitePool) -> crate::error::AppResult<Option<jiff::Timestamp>> {
+    let made: Option<String> =
+        sqlx::query_scalar("SELECT MIN(applied_at) FROM _migrations").fetch_one(pool).await?;
+    Ok(made.as_deref().and_then(crate::services::routing::parse_timestamp))
+}
+
 /// Apply any migration not yet recorded in `_migrations`, after refusing a database a newer
 /// release migrated, or one an older release than 0.1.5 left.
 pub async fn run_migrations(pool: &SqlitePool) -> crate::error::AppResult<()> {

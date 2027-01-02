@@ -22,6 +22,8 @@ pub(crate) async fn app_with_files(label: &str) -> (TestApp, TempDir) {
     std::fs::write(config.api_key_path(), "an-api-key").unwrap();
 
     let pool = crate::db::init_pool(&config).await.unwrap();
+    // Before every archive a test writes as this database's own: an older one is never pruned.
+    made_at(&pool, "2026-01-01 00:00:00").await;
     let secrets = crate::crypto::SecretBox::load(
         config.secret_key.as_deref(),
         None,
@@ -32,6 +34,12 @@ pub(crate) async fn app_with_files(label: &str) -> (TestApp, TempDir) {
 
     let state = AppState { secrets, ..AppState::for_tests_on(pool).with_config(config) };
     (TestApp::around(state), dir)
+}
+
+/// Date the database's making, `now` as SQLite reads it.
+async fn made_at(pool: &sqlx::SqlitePool, at: &str) {
+    let dated = sqlx::query("UPDATE _migrations SET applied_at = datetime(?)").bind(at);
+    dated.execute(pool).await.unwrap();
 }
 
 fn entries(archive: &std::path::Path) -> Vec<String> {
@@ -220,6 +228,36 @@ async fn only_the_retained_count_survives_a_prune() {
     // The oldest goes first.
     assert!(left.contains(&"routarr-backup-20260103-000000.zip".to_string()));
     assert!(!left.contains(&"routarr-backup-20260101-000000.zip".to_string()));
+}
+
+/// The new database a lost one left behind takes its own backups, which push out none of the
+/// earlier library's: those go by hand alone, until a restore brings that library back.
+#[tokio::test]
+async fn the_backups_of_a_new_database_never_push_out_an_earlier_librarys() {
+    let (app, dir) = app_with_files("earlier-library").await;
+    app.store_setting("backup_retention_count", "1").await;
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let earlier = ["20251230-030000", "20251231-030000", "20251231-040000-app"];
+    let own = ["20260102-030000", "20260102-040000-app", "20260103-030000", "20260103-040000-app"];
+    for stamp in earlier.iter().chain(&own) {
+        std::fs::write(backups.join(format!("routarr-backup-{stamp}.zip")), b"x").unwrap();
+    }
+    let left = || {
+        let mut names: Vec<String> = backup::list(&app.state).into_iter().map(|f| f.name).collect();
+        names.sort();
+        names
+    };
+    let named = |stamps: &[&str]| -> Vec<String> {
+        stamps.iter().map(|stamp| format!("routarr-backup-{stamp}.zip")).collect()
+    };
+
+    assert_eq!(backup::prune(&app.state).await.unwrap(), 2);
+    assert_eq!(left(), named(&[&earlier[..], &own[2..]].concat()));
+
+    made_at(&app.state.pool, "2025-01-01 00:00:00").await;
+    assert_eq!(backup::prune(&app.state).await.unwrap(), 3);
+    assert_eq!(left(), named(&own[2..]), "a library brought back no longer prunes its backups");
 }
 
 /// A retention count the database fails to read deletes nothing: taken for
@@ -1897,6 +1935,7 @@ async fn a_backup_missed_for_two_intervals_is_warned_of() {
         warnings.iter().any(|warning| warning["code"] == "backup_overdue")
     }
     let (app, dir) = app_with_files("overdue").await;
+    made_at(&app.state.pool, "now").await;
     assert!(!overdue(&app).await, "a new installation was warned of a missed backup");
 
     std::fs::create_dir_all(dir.join("backups")).unwrap();
@@ -1921,6 +1960,7 @@ async fn a_database_newer_than_its_backups_is_warned_of() {
         found.map(|warning| warning["message"].as_str().unwrap().to_string())
     }
     let (app, dir) = app_with_files("started-over").await;
+    made_at(&app.state.pool, "now").await;
     backup::create(&app.state, &crate::jobs::Attribution::manual(None)).await.unwrap();
     assert_eq!(started_over(&app).await, None, "its own backup was taken for an earlier one");
 

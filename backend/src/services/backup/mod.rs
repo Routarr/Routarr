@@ -558,7 +558,11 @@ pub fn last_taken_at(state: &AppState) -> Option<jiff::Timestamp> {
 
 /// The newest archive older than `made`, when the database was: one of a library before it.
 pub fn taken_before(state: &AppState, made: jiff::Timestamp) -> Option<BackupFile> {
-    list(state).into_iter().find(|file| taken_at(file).is_some_and(|taken| taken < made))
+    list(state).into_iter().find(|file| older_than(file, made))
+}
+
+fn older_than(file: &BackupFile, made: jiff::Timestamp) -> bool {
+    taken_at(file).is_some_and(|taken| taken < made)
 }
 
 fn taken_by_a_key(file: &BackupFile) -> bool {
@@ -622,7 +626,8 @@ fn list_in(dir: &Path) -> Vec<BackupFile> {
 /// application keys took counted apart from the others.
 pub async fn prune(state: &AppState) -> AppResult<usize> {
     let keep = kept(state).await?;
-    let removed = prune_in(&backup_dir(state), keep, None);
+    let made = crate::db::made_at(&state.pool).await?;
+    let removed = prune_in(&backup_dir(state), keep, made, None);
     if removed > 0 {
         info!("Removed {removed} backup(s) past the retention count of {keep}");
     }
@@ -644,16 +649,20 @@ async fn kept(state: &AppState) -> AppResult<usize> {
 }
 
 /// Delete the archives of `dir` past `keep`, oldest first, those application keys took counted
-/// apart, and say how many went. An archive taken before migrating stays until deleted by hand.
-/// With `removable`, only the archives it names count and go.
+/// apart, and say how many went. An archive taken before migrating stays until deleted by hand,
+/// and so does one older than `made`, when the database was: the new, empty database a lost one
+/// left behind would otherwise push out the last archives of the library to get back. With
+/// `removable`, only the archives it names count and go.
 fn prune_in(
     dir: &Path,
     keep: usize,
+    made: Option<jiff::Timestamp>,
     removable: Option<&std::collections::HashSet<String>>,
 ) -> usize {
     let (taken_by_keys, others): (Vec<BackupFile>, Vec<BackupFile>) = list_in(dir)
         .into_iter()
         .filter(|file| !taken_before_migrating(file))
+        .filter(|file| made.is_none_or(|made| !older_than(file, made)))
         .filter(|file| removable.is_none_or(|names| names.contains(&file.name)))
         .partition(taken_by_a_key);
     [taken_by_keys, others]

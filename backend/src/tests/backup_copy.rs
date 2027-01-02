@@ -337,6 +337,25 @@ async fn a_fresh_database_never_prunes_the_archives_it_finds_in_the_copy_folder(
     assert_eq!(archives_in(&copies), lost, "an archive of the lost installation was removed");
 }
 
+/// The copies of an earlier library's archives stay as the archives do: the two folders hold the
+/// same ones, and a copy pruned alone would be written again at every backup.
+#[tokio::test]
+async fn the_copies_of_an_earlier_librarys_archives_are_not_pruned() {
+    let (app, data, copies) = app_copying("earlier-library", true).await;
+    app.store_setting("backup_retention_count", "1").await;
+    let earlier = ["routarr-backup-20251230-030000.zip", "routarr-backup-20251231-030000.zip"];
+    for name in earlier {
+        archive(&data.join("backups"), name, b"an earlier library's archive");
+    }
+
+    backup::copy_in_background(&app.state, Attribution::manual(None));
+    copies_ended(&app, 1).await;
+    let newest = take_backup(&app).await;
+    copies_ended(&app, 2).await;
+
+    assert_eq!(archives_in(&copies), [earlier[0], earlier[1], &newest.name]);
+}
+
 /// The sealed archive has another name, and the copy in the clear must not stay beside it.
 #[tokio::test]
 async fn a_passphrase_set_later_seals_the_copies_too() {
