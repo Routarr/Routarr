@@ -200,6 +200,7 @@ def main() -> int:
         ("oasdiff", r"oasdiff/oasdiff/releases/download/v([\d.]+)/", "OASDIFF"),
         ("shellcheck", r"koalaman/shellcheck/releases/download/v([\d.]+)/", "SHELLCHECK"),
         ("ruff", r"astral-sh/ruff/releases/download/([\d.]+)/", "RUFF"),
+        ("zizmor", r"zizmorcore/zizmor/releases/download/v([\d.]+)/", "ZIZMOR"),
     ):
         failures += agree(
             f"The {name} version",

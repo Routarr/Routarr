@@ -34,7 +34,7 @@ where it is weighed before it becomes work.
 The dev container ([`.devcontainer/`](.devcontainer/)) ships everything the
 checks below run except Docker: the pinned Rust toolchain, Node, Python,
 cargo-llvm-cov, cargo-deny, cargo-about, cargo-mutants, actionlint, shellcheck,
-hadolint, gitleaks, oasdiff, ruff, `gh`, and Playwright with its browsers, each
+hadolint, gitleaks, oasdiff, ruff, zizmor, `gh`, and Playwright with its browsers, each
 at the version CI pins. Open the repository in it and
 `postCreateCommand` does the rest. At every start it names a tool it lacks or
 holds at another version than its Dockerfile pins, which a rebuild settles.
@@ -164,6 +164,14 @@ the area:
 cargo mutants --file src/services/executor/guards.rs \
   -- -- executor batch_apply move_confirmation auto_apply paced_moves
 ```
+
+Every scheduled workflow opens an issue when its run fails, named
+"Scheduled run failing:" and the workflow, and comments on it while the failures
+last. The next run that passes closes it, one started by hand from `main` included.
+`.github/workflows/image-scan.yml` is one of them: every Thursday it scans the
+published image, and fails on a vulnerability rated high or critical that an
+update fixes. `.github/workflows/scorecard.yml` rates the repository every Friday
+with OpenSSF Scorecard, whose findings are in the Security tab and fail nothing.
 
 Coverage has floors on both sides: 97 % of backend lines, and 96 / 86 / 95 / 96 for frontend
 statements, branches, functions and lines, with 30 % of each of the four in every frontend file,

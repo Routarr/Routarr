@@ -122,6 +122,7 @@ jobs:
           OASDIFF_SHA256: 7c8939fc49b75ee11fec66a5b83b37a2fca6aee109fed85013b1ba2ac2a1ee7f
           RUFF_SHA256: ad1b2138407a0c53b936524df99d87211333f7bc40478d6860f42994597f7ff0
           SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+          ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
         run: |
           set -euo pipefail
           mkdir -p "$HOME/bin"
@@ -149,6 +150,10 @@ jobs:
             https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
           echo "$SHELLCHECK_SHA256  /tmp/shellcheck.txz" | sha256sum -c -
           tar -xJf /tmp/shellcheck.txz -C "$HOME/bin" --strip-components=1 shellcheck-v0.11.0/shellcheck
+          curl -fsSL -o /tmp/zizmor.tgz \
+            https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+          echo "$ZIZMOR_SHA256  /tmp/zizmor.tgz" | sha256sum -c -
+          tar -xzf /tmp/zizmor.tgz -C "$HOME/bin" zizmor
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
       # After the install: the case of the API break levels runs oasdiff, and skips without it.
@@ -174,6 +179,11 @@ jobs:
       - name: Lint the workflows
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: actionlint -no-color
+      # What actionlint does not judge: text injected into a script, a token or a credential left
+      # open, a cache a release would trust. Offline, so an answer depends on the tree alone.
+      - name: Audit the workflows
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: zizmor --offline --no-progress .github
       - name: Lint the shell scripts
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: git ls-files -z '*.sh' | xargs -0 shellcheck -S style

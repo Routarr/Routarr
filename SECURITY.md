@@ -42,7 +42,8 @@ Only the newest release is supported and there is no back-porting to an older
 line: a fix ships in the next release, a patch of the newest minor when it
 cannot wait for the next one. Write a report against that version, or against
 `main`. A security fix in the base image, Alpine, ships in a patch release of
-its own rather than waiting for the next change to Routarr. While `main`
+its own rather than waiting for the next change to Routarr. A weekly scan of the
+published image looks for one. While `main`
 already holds the next minor, such a patch is made on the newest minor's
 release branch, `release/X.Y` (the versions policy and the release branches are
 in [CONTRIBUTING.md](CONTRIBUTING.md#versions)).

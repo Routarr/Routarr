@@ -1,0 +1,65 @@
+name: Image scan
+
+# Apart from advisories.yml on purpose: that one reads the lockfiles of main, and this one the
+# image people run, whose Alpine packages no lockfile names and which stays as it was built while
+# advisories are published against it. It gates nothing: `release-runs.py` reads ci.yml and
+# docker.yml alone.
+on:
+  schedule:
+    # Thursdays at 05:11 UTC, off the hour and away from the other weekly runs.
+    - cron: '11 5 * * 4'
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time: a dispatch during the weekly run waits for it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Known vulnerabilities in the published image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The image is public, so nothing here signs in.
+    permissions: {}
+    steps:
+      - name: Install grype
+        env:
+          GRYPE_SHA256: eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o /tmp/grype.tgz \
+            https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz
+          echo "$GRYPE_SHA256  /tmp/grype.tgz" | sha256sum -c -
+          tar -xzf /tmp/grype.tgz -C "$HOME/bin" grype
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      # The Alpine packages, and the crates `cargo auditable` lists in the binary. Only what a
+      # rebuild can settle fails: `high` and above, with a fix published. Each architecture is
+      # scanned whatever the other answered.
+      - name: Scan both architectures of `latest`
+        run: |
+          set -uo pipefail
+          status=0
+          for arch in amd64 arm64; do
+            echo "### linux/$arch" >>"$GITHUB_STEP_SUMMARY"
+            echo '```' >>"$GITHUB_STEP_SUMMARY"
+            grype registry:ghcr.io/routarr/routarr:latest --platform "linux/$arch" \
+              --only-fixed --fail-on high | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+            echo '```' >>"$GITHUB_STEP_SUMMARY"
+          done
+          exit "$status"
+
+  report:
+    name: Report
+    needs: scan
+    if: always()
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
