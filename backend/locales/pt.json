@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} já não tem este título.",
   "ErrorMoveUndone": "{arr} voltou a ter o título em {path}: ou não foi possível mover os seus ficheiros, ou o {arr} repôs a pasta antiga durante a atualização do título. Verifique que pasta contém os ficheiros.",
   "ErrorMoveSourceUnseen": "{arr} não vê {path}, a pasta onde estão os ficheiros. Nada foi movido.",
+  "ErrorMoveDestinationTaken": "{arr} substituiria {path}, um ficheiro que já está na nova pasta. Nada foi movido.",
+  "ErrorMoveInterrupted": "A movimentação não terminou: ainda há ficheiros em {folder}, enquanto {arr} tem agora o título em {path}. Compare as duas pastas antes de mover ou eliminar o que quer que seja.",
   "ErrorMoveInstanceRemoved": "{arr} foi removido do Routarr antes de o movimento ser confirmado.",
   "ErrorNotEnoughSpaceShared": "{paths} estão num mesmo volume: em conjunto receberiam {needed}, e este declara {free} livres.",
   "SigningSecretUnreadable": "O segredo de assinatura não pode ser aberto com a chave desta instalação, pelo que nenhuma notificação é enviada. Substitua o segredo.",

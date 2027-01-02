@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr}에 더 이상 이 작품이 없습니다.",
   "ErrorMoveUndone": "{arr}에서 작품이 다시 {path}에 있습니다: 파일을 이동하지 못했거나, 작품을 새로고침하는 동안 {arr}이(가) 이전 폴더를 되돌려 놓았습니다. 파일이 어느 폴더에 있는지 확인하세요.",
   "ErrorMoveSourceUnseen": "{arr}이(가) 파일이 있는 폴더 {path}을(를) 볼 수 없습니다. 아무것도 이동하지 않았습니다.",
+  "ErrorMoveDestinationTaken": "{arr}이(가) 새 폴더에 이미 있는 파일 {path}을(를) 덮어쓰게 됩니다. 아무것도 이동하지 않았습니다.",
+  "ErrorMoveInterrupted": "이동이 끝나지 않았습니다: 아직 {folder}에 파일이 있지만 {arr}에서는 작품이 이제 {path}에 있습니다. 무엇이든 이동하거나 삭제하기 전에 두 폴더를 비교하세요.",
   "ErrorMoveInstanceRemoved": "이동이 확정되기 전에 {arr}이(가) Routarr에서 제거되었습니다.",
   "ErrorNotEnoughSpaceShared": "{paths}은(는) 같은 볼륨에 있습니다: 합쳐서 {needed}을(를) 받게 되며, 볼륨의 여유 공간은 {free}입니다.",
   "SigningSecretUnreadable": "이 설치본의 키로 서명 시크릿을 열 수 없으므로 알림을 보내지 않습니다. 시크릿을 교체하세요.",

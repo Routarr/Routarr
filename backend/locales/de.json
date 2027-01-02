@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} führt diesen Titel nicht mehr.",
   "ErrorMoveUndone": "{arr} führt den Titel wieder unter {path}: Entweder ließen sich seine Dateien nicht verschieben, oder {arr} hat beim Aktualisieren des Titels den alten Ordner wiederhergestellt. Prüfen Sie, welcher Ordner seine Dateien enthält.",
   "ErrorMoveSourceUnseen": "{arr} sieht {path} nicht, den Ordner mit den Dateien. Es wurde nichts verschoben.",
+  "ErrorMoveDestinationTaken": "{arr} würde {path} überschreiben, eine Datei, die bereits im neuen Ordner liegt. Es wurde nichts verschoben.",
+  "ErrorMoveInterrupted": "Die Verschiebung wurde nicht abgeschlossen: In {folder} liegen noch Dateien, während {arr} den Titel jetzt unter {path} führt. Vergleichen Sie beide Ordner, bevor Sie etwas verschieben oder löschen.",
   "ErrorMoveInstanceRemoved": "{arr} wurde aus Routarr entfernt, bevor die Verschiebung bestätigt wurde.",
   "ErrorNotEnoughSpaceShared": "{paths} liegen auf einem Volume: Zusammen würden sie {needed} aufnehmen, und es meldet {free} frei.",
   "SigningSecretUnreadable": "Das Signaturgeheimnis lässt sich mit dem Schlüssel dieser Installation nicht entschlüsseln, daher wird keine Benachrichtigung gesendet. Ersetzen Sie das Geheimnis.",

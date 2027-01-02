@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} ei enää sisällä tätä nimikettä.",
   "ErrorMoveUndone": "{arr} pitää nimikettä taas polussa {path}: joko sen tiedostoja ei voitu siirtää, tai {arr} palautti vanhan kansion nimikkeen päivityksen aikana. Tarkista, missä kansiossa sen tiedostot ovat.",
   "ErrorMoveSourceUnseen": "{arr} ei näe polkua {path}, kansiota, jossa tiedostot ovat. Mitään ei siirretty.",
+  "ErrorMoveDestinationTaken": "{arr} korvaisi tiedoston {path}, joka on jo uudessa kansiossa. Mitään ei siirretty.",
+  "ErrorMoveInterrupted": "Siirto jäi kesken: polussa {folder} on yhä tiedostoja, vaikka {arr} pitää nimikettä nyt polussa {path}. Vertaa molempia kansioita, ennen kuin siirrät tai poistat mitään.",
   "ErrorMoveInstanceRemoved": "{arr} poistettiin Routarrista ennen kuin siirto vahvistettiin.",
   "ErrorNotEnoughSpaceShared": "{paths} ovat samassa taltiossa: yhdessä ne vastaanottaisivat {needed}, ja se ilmoittaa {free} vapaana.",
   "SigningSecretUnreadable": "Allekirjoitussalaisuutta ei voi avata tämän asennuksen avaimella, joten ilmoituksia ei lähetetä. Korvaa salaisuus.",

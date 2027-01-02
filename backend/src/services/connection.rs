@@ -101,7 +101,8 @@ pub fn cause_of(error: &AppError) -> Option<Cause> {
         | Upstream::RefusedWith200
         | Upstream::QuotaSpent
         | Upstream::NotListed
-        | Upstream::SourceUnseen => None,
+        | Upstream::SourceUnseen
+        | Upstream::DestinationTaken => None,
     }
 }
 
@@ -195,7 +196,10 @@ impl Said {
             (
                 Some(told),
                 Some(instance),
-                AppError::ExternalApi { kind: Upstream::SourceUnseen, .. },
+                AppError::ExternalApi {
+                    kind: Upstream::SourceUnseen | Upstream::DestinationTaken,
+                    ..
+                },
             ) => Some(told.with("arr", &instance.name)),
             (told, ..) => told,
         };

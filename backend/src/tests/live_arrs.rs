@@ -356,6 +356,29 @@ async fn a_move_with_files_lands_on_disk_and_a_refused_one_is_recorded() {
     assert_eq!((report.applied, report.failed), (0, 1), "{report:?}");
 }
 
+/// A move onto a file of the same name is not sent: the Arr would delete the file to write its own.
+#[tokio::test]
+#[ignore = "drives a real Radarr and Sonarr"]
+async fn a_file_of_the_same_name_at_the_destination_is_left_as_it_was() {
+    let Some((radarr, _, media)) = live() else { return };
+    let spirited = radarr.film(&media, 129).await;
+    let arr_id = spirited["id"].as_i64().unwrap();
+    let host = on_host(&media, spirited["path"].as_str().unwrap());
+    let there = on_host(&media, "/media/taken").join(host.file_name().unwrap());
+    for (folder, text) in [(&host, "moved"), (&there, "kept")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join("Spirited Away (2001).strm"), text).unwrap();
+    }
+    let app = routarr(&[("radarr", &radarr)]).await;
+    sync(&app, "radarr").await;
+
+    let report = move_to(&app, &media, "radarr", arr_id, ("taken", "/media/taken"), true).await;
+
+    assert_eq!((report.applied, report.failed), (0, 1), "{report:?}");
+    let kept = std::fs::read_to_string(there.join("Spirited Away (2001).strm")).unwrap();
+    assert_eq!(kept, "kept", "the file was written over");
+}
+
 /// Each Arr's own webhook reaches Routarr: its Test when the connection is saved, then the
 /// titles it adds and deletes. The connection reads right from the real `/notification`.
 #[tokio::test]

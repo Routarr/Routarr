@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} nie ma już tego tytułu.",
   "ErrorMoveUndone": "{arr} ponownie ma tytuł w {path}: albo nie udało się przenieść jego plików, albo {arr} przywrócił stary folder podczas odświeżania tytułu. Sprawdź, w którym folderze są jego pliki.",
   "ErrorMoveSourceUnseen": "{arr} nie widzi {path}, folderu z plikami. Nic nie zostało przeniesione.",
+  "ErrorMoveDestinationTaken": "{arr} nadpisałby {path}, plik, który już jest w nowym folderze. Nic nie zostało przeniesione.",
+  "ErrorMoveInterrupted": "Przeniesienie nie zostało ukończone: w {folder} nadal są pliki, a {arr} ma teraz tytuł w {path}. Porównaj oba foldery, zanim cokolwiek przeniesiesz lub usuniesz.",
   "ErrorMoveInstanceRemoved": "{arr} został usunięty z Routarra przed potwierdzeniem przeniesienia.",
   "ErrorNotEnoughSpaceShared": "{paths} leżą na jednym woluminie: razem otrzymałyby {needed}, a wolumin zgłasza {free} wolnego miejsca.",
   "SigningSecretUnreadable": "Nie można otworzyć sekretu do podpisywania kluczem tej instalacji, więc żadne powiadomienie nie jest wysyłane. Zastąp sekret.",

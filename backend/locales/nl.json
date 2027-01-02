@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} heeft deze titel niet meer.",
   "ErrorMoveUndone": "{arr} heeft de titel weer in {path}: de bestanden konden niet worden verplaatst, of {arr} heeft de oude map teruggezet tijdens het vernieuwen van de titel. Controleer in welke map de bestanden staan.",
   "ErrorMoveSourceUnseen": "{arr} ziet {path} niet, de map waar de bestanden staan. Er is niets verplaatst.",
+  "ErrorMoveDestinationTaken": "{arr} zou {path} overschrijven, een bestand dat al in de nieuwe map staat. Er is niets verplaatst.",
+  "ErrorMoveInterrupted": "De verplaatsing is niet voltooid: er staan nog bestanden in {folder}, terwijl {arr} de titel nu in {path} heeft. Vergelijk beide mappen voordat je iets verplaatst of verwijdert.",
   "ErrorMoveInstanceRemoved": "{arr} is uit Routarr verwijderd voordat de verplaatsing werd bevestigd.",
   "ErrorNotEnoughSpaceShared": "{paths} staan op één volume: samen zouden ze {needed} ontvangen, en het meldt {free} vrij.",
   "SigningSecretUnreadable": "Het ondertekeningsgeheim kan niet worden ontsleuteld met de sleutel van deze installatie, dus er wordt geen melding verstuurd. Vervang het geheim.",

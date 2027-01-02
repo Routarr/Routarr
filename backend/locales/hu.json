@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "A(z) {arr} már nem tartalmazza ezt a médiaelemet.",
   "ErrorMoveUndone": "A(z) {arr} ismét ide tette a médiaelemet: {path}. Vagy a fájljait nem sikerült áthelyezni, vagy a(z) {arr} visszaállította a régi mappát a médiaelem frissítése közben. Ellenőrizze, melyik mappában vannak a fájljai.",
   "ErrorMoveSourceUnseen": "A(z) {arr} nem látja a(z) {path} mappát, ahol a fájlok vannak. Semmi sem lett áthelyezve.",
+  "ErrorMoveDestinationTaken": "A(z) {arr} felülírná ezt a fájlt, amely már az új mappában van: {path}. Semmi sem lett áthelyezve.",
+  "ErrorMoveInterrupted": "Az áthelyezés nem fejeződött be: még vannak fájlok itt: {folder}, miközben a(z) {arr} szerint a médiaelem helye már {path}. Hasonlítsa össze a két mappát, mielőtt bármit áthelyezne vagy törölne.",
   "ErrorMoveInstanceRemoved": "Az áthelyezés megerősítése előtt a(z) {arr} el lett távolítva a Routarrból.",
   "ErrorNotEnoughSpaceShared": "{paths} ugyanazon a köteten vannak: együtt {needed} adatot kapnának, a kötet pedig {free} szabad helyet jelez.",
   "SigningSecretUnreadable": "Az aláírási titok nem nyitható meg ennek a telepítésnek a kulcsával, ezért semmilyen értesítés nem megy ki. Cserélje le a titkot.",

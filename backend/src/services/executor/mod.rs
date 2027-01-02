@@ -926,7 +926,8 @@ async fn send(adapter: &ArrAdapter, mv: &PendingMove, move_files: bool) -> AppRe
 
 /// A move refused before anything was written to the Arr.
 fn refused_unsent(error: &AppError) -> bool {
-    matches!(error, AppError::ExternalApi { kind: crate::error::Upstream::SourceUnseen, .. })
+    use crate::error::Upstream::{DestinationTaken, SourceUnseen};
+    matches!(error, AppError::ExternalApi { kind: SourceUnseen | DestinationTaken, .. })
 }
 
 /// The moves of each instance, instances and moves in the order given, so the Arrs are called

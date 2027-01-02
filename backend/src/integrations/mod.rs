@@ -493,17 +493,24 @@ pub(crate) async fn directory_exists(
     Ok(listing.holds(path))
 }
 
-/// What Radarr and Sonarr answer on `GET /api/v3/filesystem`.
+/// What Radarr and Sonarr answer on `GET /api/v3/filesystem`, a folder they cannot see or read
+/// listing nothing.
 #[derive(Debug, Deserialize)]
 pub(crate) struct DirectoryListing {
     #[serde(default)]
-    directories: Vec<ListedDirectory>,
+    directories: Vec<Listed>,
+    /// Left out unless `includeFiles` asks for them.
+    #[serde(default)]
+    files: Vec<Listed>,
 }
 
+/// A folder or a file of a listing, by its whole path and its name alone.
 #[derive(Debug, Deserialize)]
-struct ListedDirectory {
+struct Listed {
     #[serde(default)]
     path: String,
+    #[serde(default)]
+    name: String,
 }
 
 impl DirectoryListing {

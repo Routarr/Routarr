@@ -102,6 +102,11 @@ struct Moving {
     /// Titles whose folder the Arr cannot see: a move of them ends completed with the new path
     /// kept and nothing moved, as both Arrs skip a move whose source folder is missing.
     unseen: Vec<i64>,
+    /// Titles the Arr is killed while moving: it comes back holding the new path, with part of
+    /// the files there, all of them where they were, and no command listed.
+    cut_short: Vec<i64>,
+    /// Whether the commands that ended are listed no more, as after a restart.
+    forgets: bool,
     queued: Vec<QueuedMove>,
     refreshes: Vec<Refresh>,
     /// The most moves the Arr held unfinished at once.
@@ -154,6 +159,8 @@ struct FakeState {
     status: Arc<Mutex<(String, String)>>,
     /// Root folders reported beside the usual three.
     more_root_folders: Arc<Mutex<Vec<serde_json::Value>>>,
+    /// Files seen beside those of the titles held.
+    more_files: Arc<Mutex<Vec<String>>>,
     /// Root folders reported as not answering, as a NAS asleep.
     asleep: Arc<Mutex<Vec<String>>>,
     /// Root folders reported as answering, which the usual listing says sleep.
@@ -186,6 +193,7 @@ pub struct FakeArr {
     answers_late: Arc<Mutex<std::time::Duration>>,
     status: Arc<Mutex<(String, String)>>,
     more_root_folders: Arc<Mutex<Vec<serde_json::Value>>>,
+    more_files: Arc<Mutex<Vec<String>>>,
     asleep: Arc<Mutex<Vec<String>>>,
     awake: Arc<Mutex<Vec<String>>>,
     certification_country: Arc<Mutex<String>>,
@@ -344,6 +352,26 @@ impl FakeArr {
         self.moving.lock().expect("lock").failed.push(id);
     }
 
+    /// From now on this Arr is killed while it moves the files of title `id`, and started again.
+    pub fn dying_while_it_moves(&self, id: i64) {
+        self.moving.lock().expect("lock").cut_short.push(id);
+    }
+
+    /// From now on a command that ended is listed no more, as after a restart of the Arr.
+    pub fn forget_ended_commands(&self) {
+        self.moving.lock().expect("lock").forgets = true;
+    }
+
+    /// From now on this Arr sees a file at `path`.
+    pub fn hold_file(&self, path: &str) {
+        self.more_files.lock().expect("lock").push(path.to_string());
+    }
+
+    /// From now on the file [`FakeArr::hold_file`] put at `path` is gone.
+    pub fn remove_file(&self, path: &str) {
+        self.more_files.lock().expect("lock").retain(|held| held != path);
+    }
+
     /// From now on the folder of title `id` is missing from the Arr's view, as a share unmounted
     /// in its container leaves it.
     pub fn missing_source(&self, id: i64) {
@@ -457,6 +485,7 @@ impl FakeArr {
         let status = Arc::new(Mutex::new(("5.2.6.8376".to_string(), "Radarr".to_string())));
         let more_root_folders: Arc<Mutex<Vec<serde_json::Value>>> =
             Arc::new(Mutex::new(Vec::new()));
+        let more_files: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let asleep: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let awake: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let certification_country = Arc::new(Mutex::new("us".to_string()));
@@ -482,6 +511,7 @@ impl FakeArr {
             answers_late: Arc::clone(&answers_late),
             status: Arc::clone(&status),
             more_root_folders: Arc::clone(&more_root_folders),
+            more_files: Arc::clone(&more_files),
             asleep: Arc::clone(&asleep),
             awake: Arc::clone(&awake),
             certification_country: Arc::clone(&certification_country),
@@ -528,6 +558,7 @@ impl FakeArr {
             answers_late,
             status,
             more_root_folders,
+            more_files,
             asleep,
             awake,
             certification_country,
@@ -644,6 +675,7 @@ async fn disk_space(State(state): State<FakeState>, headers: HeaderMap) -> Json<
 /// The Arr's view of its filesystem, as `FileSystemLookupService.LookupContents` answers by
 /// default: the query is cut after its last separator, so `/movies/anime` lists `/movies/`.
 /// A fake listing the exact path would pass a client asking every real Arr the wrong folder.
+/// The files are left out unless `includeFiles` asks for them, and a missing folder lists nothing.
 async fn filesystem(
     State(state): State<FakeState>,
     headers: HeaderMap,
@@ -679,35 +711,87 @@ async fn filesystem(
         known.extend(["\\\\nas\\films".to_string(), "\\\\nas\\films\\4k".to_string()]);
     }
     known.extend(title_folders(&state));
+    let held = files(&state);
+    for file in &held {
+        let mut folder = file.rsplit_once(separator).map(|(folder, _)| folder);
+        while let Some(path) = folder.filter(|path| !known.iter().any(|known| known == path)) {
+            known.push(path.to_string());
+            folder = path.rsplit_once(separator).map(|(parent, _)| parent);
+        }
+    }
     let same = |a: &str, b: &str| {
         if state.windows { a.replace('/', "\\").to_lowercase() == b.to_lowercase() } else { a == b }
+    };
+    let named = |candidate: &String| {
+        let (parent, name) = candidate.rsplit_once(separator)?;
+        same(&listed, parent).then(|| name.to_string())
     };
     let children: Vec<serde_json::Value> = known
         .iter()
         .filter_map(|candidate| {
-            let (parent, name) = candidate.rsplit_once(separator)?;
-            same(&listed, parent).then(|| {
+            named(candidate).map(|name| {
                 serde_json::json!({ "type": "folder", "name": name, "path": format!("{candidate}{separator}") })
             })
         })
         .collect();
-    Json(serde_json::json!({ "parent": null, "directories": children, "files": [] }))
+    let asks_for_files = query.get("includeFiles").map(String::as_str) == Some("true");
+    let files: Vec<serde_json::Value> = held
+        .iter()
+        .filter(|_| asks_for_files)
+        .filter_map(|file| {
+            named(file)
+                .map(|name| serde_json::json!({ "type": "file", "name": name, "path": file }))
+        })
+        .collect();
+    Json(serde_json::json!({ "parent": null, "directories": children, "files": files }))
+}
+
+/// Every file this Arr sees: one per title with files, a series' in a season folder, where the
+/// title is and, its move cut short, where it was, and those [`FakeArr::hold_file`] adds.
+fn files(state: &FakeState) -> Vec<String> {
+    let separator = if state.windows { "\\" } else { "/" };
+    let file_in = |folder: &str, series: bool| {
+        let folder = folder.trim_end_matches(['/', '\\']);
+        let name = folder.rsplit(['/', '\\']).next().unwrap_or_default();
+        let season = if series { format!("Season 01{separator}") } else { String::new() };
+        format!("{folder}{separator}{season}{name}.mkv")
+    };
+    let mut seen: Vec<String> = titles(state)
+        .iter()
+        .filter_map(|title| {
+            let episodes = title["statistics"]["episodeFileCount"].as_i64();
+            let holds = title["hasFile"] == true || episodes.is_some_and(|count| count > 0);
+            let path = title["path"].as_str().filter(|_| holds)?;
+            Some(file_in(path, episodes.is_some()))
+        })
+        .collect();
+    let moving = state.moving.lock().expect("lock");
+    let left = moving.queued.iter().filter(|queued| moving.cut_short.contains(&queued.item));
+    seen.extend(left.map(|queued| file_in(&queued.source, queued.name == "MoveSeries")));
+    let more = state.more_files.lock().expect("lock").clone();
+    seen.extend(more.iter().map(|path| shown(state, path)));
+    seen
 }
 
 /// The folder of every title this Arr holds, where it now is, but those
 /// [`FakeArr::missing_source`] names.
 fn title_folders(state: &FakeState) -> Vec<String> {
+    titles(state)
+        .iter()
+        .filter_map(|title| title["path"].as_str())
+        .map(|path| path.trim_end_matches(['/', '\\']).to_string())
+        .collect()
+}
+
+/// Every title this Arr holds, but those [`FakeArr::missing_source`] names.
+fn titles(state: &FakeState) -> Vec<serde_json::Value> {
     let unseen = state.moving.lock().expect("lock").unseen.clone();
     let held = state.films.lock().expect("lock").held.clone();
     let mut titles: Vec<serde_json::Value> =
         std::iter::once(10).chain(held).filter_map(|id| movie_by_id(state, id)).collect();
     titles.push(bebop(state, 20));
+    titles.retain(|title| !title["id"].as_i64().is_some_and(|id| unseen.contains(&id)));
     titles
-        .iter()
-        .filter(|title| !title["id"].as_i64().is_some_and(|id| unseen.contains(&id)))
-        .filter_map(|title| title["path"].as_str())
-        .map(|path| path.trim_end_matches(['/', '\\']).to_string())
-        .collect()
 }
 
 /// Radarr's metadata settings, of which only the certification country
@@ -1111,6 +1195,10 @@ async fn commands(
     let listed: Vec<serde_json::Value> = moving
         .queued
         .iter()
+        .filter(|queued| {
+            let forgotten = moving.forgets || moving.cut_short.contains(&queued.item);
+            queued.ends_at > now || !forgotten
+        })
         .map(|queued| {
             let (status, message) = if queued.starts_at > now {
                 ("queued", "")

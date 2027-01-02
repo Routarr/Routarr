@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} にこの作品はもうありません。",
   "ErrorMoveUndone": "{arr} では作品が再び {path} にあります: ファイルを移動できなかったか、作品の更新中に {arr} が古いフォルダーに戻したかのどちらかです。ファイルがどのフォルダーにあるか確認してください。",
   "ErrorMoveSourceUnseen": "{arr} は、ファイルのあるフォルダー {path} を認識できません。何も移動していません。",
+  "ErrorMoveDestinationTaken": "{arr} は、新しいフォルダーにすでにあるファイル {path} を上書きしてしまいます。何も移動していません。",
+  "ErrorMoveInterrupted": "移動が完了していません: {folder} にまだファイルがありますが、{arr} では作品が {path} にあります。何かを移動または削除する前に、両方のフォルダーを比べてください。",
   "ErrorMoveInstanceRemoved": "移動が確定される前に、{arr} が Routarr から削除されました。",
   "ErrorNotEnoughSpaceShared": "{paths} は同じボリューム上にあります: 合計で {needed} を受け取りますが、空き容量は {free} と報告されています。",
   "SigningSecretUnreadable": "署名シークレットをこのインストールの鍵で開けないため、通知は送信されません。シークレットを置き換えてください。",

@@ -1798,6 +1798,8 @@
   "ErrorMoveTitleGone": "{arr} už tento titul nemá.",
   "ErrorMoveUndone": "{arr} má titul zase v {path}: buď se jeho soubory nepodařilo přesunout, nebo {arr} při obnovení titulu vrátil starou složku. Zkontrolujte, která složka obsahuje jeho soubory.",
   "ErrorMoveSourceUnseen": "{arr} nevidí {path}, složku se soubory. Nic nebylo přesunuto.",
+  "ErrorMoveDestinationTaken": "{arr} by přepsal {path}, soubor, který už v nové složce je. Nic nebylo přesunuto.",
+  "ErrorMoveInterrupted": "Přesun nebyl dokončen: v {folder} jsou stále soubory, zatímco {arr} má nyní titul v {path}. Než cokoli přesunete nebo smažete, porovnejte obě složky.",
   "ErrorMoveInstanceRemoved": "{arr} byl odebrán z Routarru před potvrzením přesunu.",
   "ErrorNotEnoughSpaceShared": "{paths} leží na jednom svazku: dohromady by přijaly {needed} a svazek hlásí {free} volných.",
   "SigningSecretUnreadable": "Tajný klíč pro podpis nelze otevřít klíčem této instalace, takže se žádné oznámení neodesílá. Nahraďte tajný klíč.",

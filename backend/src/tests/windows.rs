@@ -96,6 +96,33 @@ async fn a_move_on_a_windows_radarr_names_its_folder_and_can_be_put_back() {
     );
 }
 
+/// Windows reads a name whatever its case, so a file written otherwise is the one written over.
+#[tokio::test]
+async fn a_move_onto_a_file_in_another_case_is_not_sent_to_a_windows_radarr() {
+    let arr = FakeArr::on_windows().await;
+    let app = synced_on_windows("radarr", &arr).await;
+    map(&app, "rf-inst-1-1", "standard").await;
+    map(&app, "rf-inst-1-3", "kids").await;
+    app.seed_rule_on(json!({ "type": "genre_contains", "value": ["Family"] })).await;
+    app.execute(&["UPDATE rules SET target_category = 'kids'"]).await;
+    let file = "/movies/kids/my neighbor totoro (1988)/MY NEIGHBOR TOTORO (1988).MKV";
+    arr.hold_file(file);
+    let apply = async || {
+        let decision = proposed_move(&app).await;
+        let body =
+            json!({ "decision_ids": [decision], "move_files": true, "confirm": EVERY_GUARDRAIL });
+        app.post("/api/v1/decisions/apply", body).await.assert_ok().clone()
+    };
+
+    let refused = apply().await;
+
+    assert_eq!((&refused["applied"], &refused["failed"]), (&json!(0), &json!(1)), "{refused}");
+    assert!(arr.recorded().writes.is_empty(), "the file was written over");
+    arr.remove_file(file);
+    let applied = apply().await;
+    assert_eq!((&applied["applied"], &applied["failed"]), (&json!(1), &json!(0)), "{applied}");
+}
+
 #[tokio::test]
 async fn a_series_on_a_windows_sonarr_moves_and_comes_back() {
     let arr = FakeArr::on_windows().await;
