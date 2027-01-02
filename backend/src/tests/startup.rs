@@ -132,6 +132,58 @@ async fn a_start_settles_what_it_finds_before_it_serves() {
     assert!(sealed.exists(), "the archive in the clear stayed so");
 }
 
+/// What a start on `config` logs at WARN, its database closed again.
+async fn start_logged(config: &Config) -> String {
+    use tracing::instrument::WithSubscriber;
+    let log = super::LogCapture::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::WARN)
+        .with_writer(log.clone())
+        .finish();
+    let opened = crate::open_storage(config).with_subscriber(subscriber).await;
+    opened.unwrap().1.close().await;
+    log.contents()
+}
+
+/// A start that finds no database, or an empty file, where an earlier library was makes a new
+/// one and says so, naming the archive to restore, or the key it left when there is none. A
+/// first start, and one that finds its database, say nothing.
+#[tokio::test]
+async fn a_start_that_finds_its_database_gone_says_what_was_there() {
+    let dir = super::TempDir::new("database-gone");
+    let mut config = first_start_at(dir.join("routarr.db"));
+    config.secret_key = None;
+    assert_eq!(start_logged(&config).await, "", "a first start was warned of");
+
+    let (api_key, pool, secrets) = crate::open_storage(&config).await.unwrap();
+    let state = crate::state::AppState::new(config.clone(), pool, secrets, api_key).unwrap();
+    let by = crate::jobs::Attribution::manual(None);
+    let archive = crate::services::backup::create(&state, &by).await.unwrap();
+    state.pool.close().await;
+    assert_eq!(start_logged(&config).await, "", "a start on its own database was warned of");
+
+    let lose_the_database = || {
+        for file in ["routarr.db", "routarr.db-wal", "routarr.db-shm"] {
+            std::fs::remove_file(dir.join(file)).ok();
+        }
+    };
+    lose_the_database();
+    let log = start_logged(&config).await;
+    assert!(log.contains(&format!("routarr restore {}", archive.name)), "{log}");
+
+    lose_the_database();
+    std::fs::write(&config.db_path, "").unwrap();
+    let log = start_logged(&config).await;
+    assert!(log.contains(&archive.name), "an emptied file went unsaid: {log}");
+
+    lose_the_database();
+    std::fs::remove_dir_all(dir.join("backups")).unwrap();
+    let log = start_logged(&config).await;
+    let key = config.secret_key_path().display().to_string();
+    assert!(log.contains(&key), "the key left behind went unsaid: {log}");
+}
+
 /// The one value `sql` reads, as text.
 async fn text(pool: &sqlx::SqlitePool, sql: &'static str) -> Option<String> {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()

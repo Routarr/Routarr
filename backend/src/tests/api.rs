@@ -1219,6 +1219,35 @@ async fn a_copy_named_in_arabic_carries_no_isolate_mark() {
     assert!(!isolated(&name), "{name:?}");
 }
 
+/// A name typed is refused when it holds a character nobody sees, the refusal naming it: a
+/// reversed rule name reads as another, and a key called `apikey` and a hidden character would
+/// pass for the master key on History.
+#[tokio::test]
+async fn a_name_holding_a_character_nobody_sees_is_refused_naming_it() {
+    let app = TestApp::new().await;
+    app.seed_library().await;
+    let named = |mut body: serde_json::Value, name: &str| {
+        body["name"] = serde_json::json!(name);
+        body
+    };
+    let instance = serde_json::json!({
+        "instance_type": "radarr", "base_url": "http://127.0.0.1:1", "api_key": "k"
+    });
+    for (path, body) in [
+        ("/api/v1/rules", anime_rule_body()),
+        ("/api/v1/instances", instance),
+        ("/api/v1/applications", serde_json::json!({ "scopes": [] })),
+    ] {
+        for (name, character) in [("apikey\u{200B}", "U+200B"), ("Kids \u{202E}emina", "U+202E")] {
+            let refused = app.post(path, named(body.clone(), name)).await;
+            refused.assert_status(StatusCode::BAD_REQUEST);
+            let said = refused.json.to_string();
+            assert!(said.contains(character), "{path} {name:?}: {said}");
+        }
+        app.post(path, named(body, "Kids")).await.assert_ok();
+    }
+}
+
 /// A replace whose every rule is refused would delete the rules in place and
 /// add none, and the next pass would route the whole library to the fallback
 /// category. It is refused whole, and the rules stay.

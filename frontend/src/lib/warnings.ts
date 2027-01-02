@@ -39,6 +39,7 @@ export const SETTLED_ON: Record<string, string | null> = {
   deprecated_api_called: '/reference',
   removal_held: '/instances',
   restore_pending: '/settings#maintenance',
+  database_started_over: '/settings#maintenance',
 };
 
 /** Where a warning is settled and the words of the link there, or `null` where no screen is. */
