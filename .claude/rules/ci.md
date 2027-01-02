@@ -20,7 +20,7 @@ paths:
   `taiki-e/install-action`: a new third-party action is allowed there by the owner first.
 - Every checkout sets `persist-credentials: false` (`gh` takes `GH_TOKEN`), and `release.yml`
   grants nothing at the top (`permissions: {}`), each job naming what it needs.
-- The seven workflows are split on purpose, each header saying why: `ci.yml` cancels a superseded
+- The ten workflows are split on purpose, each header saying why: `ci.yml` cancels a superseded
   run, `docker.yml` queues so a started image build finishes, `release.yml` publishes `X.Y.Z`
   and attaches the packages on a `v*` tag, and moves `latest` and `X.Y`
   (`scripts/release-tags.py`) and rebuilds the apt and dnf repositories on Pages
@@ -29,8 +29,14 @@ paths:
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `PACKAGES_GPG_KEY` with
   `PACKAGES_GPG_PASSPHRASE` for the packages), comparing production
   with it every week, `mutants.yml` runs cargo-mutants every Saturday, `live-arrs.yml` drives a
-  real Radarr and Sonarr every Wednesday, and `advisories.yml` audits the three lockfiles every
-  Tuesday. None of the last three gates anything.
+  real Radarr and Sonarr every Wednesday, `advisories.yml` audits the three lockfiles every
+  Tuesday, `image-scan.yml` scans the published image every Thursday and `scorecard.yml` rates
+  the repository every Friday. None of the last five gates anything.
+- A scheduled workflow ends with a `report` job that needs every other job and calls `report.yml`,
+  which opens an issue on a failure and closes it on the next pass (`scripts/failure-issue.sh`).
+  `scripts/tests/test_failure_issue.py` fails on a schedule without one.
+- zizmor audits the workflows in `ci.yml`. Settle a finding in the workflow. One that does not
+  apply is ignored in `.github/zizmor.yml`, for its file and with its reason.
 - `ci.yml` and `docker.yml` run on `release/**` pushes too: the release guard takes a tag on main
   or, for a patch while main holds the next minor, on its `release/X.Y` branch.
 - Every job runs on `ubuntu-24.04` or `ubuntu-24.04-arm`, one Ubuntu release, which
@@ -80,10 +86,10 @@ paths:
 
 - The dev container has no Docker: the image build and `scripts/smoke-image.sh` run only in CI.
   It installs the other tools CI runs (shellcheck, hadolint, actionlint, gitleaks, cargo-deny,
-  cargo-llvm-cov, oasdiff, ruff) at the versions `ci.yml` pins, cargo-mutants at `mutants.yml`'s
-  and `cargo about` at the root `Dockerfile`'s, which `check-versions.py` holds in step, so bump
-  a tool in both files. Run `bash scripts/check.sh repository` before pushing a script, a
-  workflow, a Dockerfile or a contract change.
+  cargo-llvm-cov, oasdiff, ruff, zizmor) at the versions `ci.yml` pins, cargo-mutants at
+  `mutants.yml`'s and `cargo about` at the root `Dockerfile`'s, which `check-versions.py` holds in
+  step, so bump a tool in both files. Run `bash scripts/check.sh repository` before pushing a
+  script, a workflow, a Dockerfile or a contract change.
 - `scripts/check.py` runs the `run:` steps of `ci.yml` themselves, mapped to areas by job
   (`AREAS`): a new job needs its line there, and a step only CI can take (an install, a filter)
   its start in `CI_ONLY_STEPS`. `scripts/tests/test_check.py` fails on either missing.

@@ -34,6 +34,7 @@ check hadolint HADOLINT hadolint --version
 check gitleaks GITLEAKS gitleaks version
 check oasdiff OASDIFF oasdiff --version
 check ruff RUFF ruff --version
+check zizmor ZIZMOR zizmor --version
 check gh GH gh --version
 
 if [ "$stale" = 1 ]; then

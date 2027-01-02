@@ -1,0 +1,72 @@
+name: Scorecard
+
+# OpenSSF Scorecard rates what protects the repository: its branch rules, token permissions,
+# pinned dependencies and release signatures. Its findings go to the Security tab, and it gates
+# nothing: a low score fails no run.
+on:
+  schedule:
+    # Fridays at 05:47 UTC, off the hour and away from the other weekly runs.
+    - cron: '47 5 * * 5'
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time: a dispatch during the weekly run waits for it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  scorecard:
+    name: OpenSSF Scorecard
+    # The findings are recorded against main, whichever branch a dispatch names.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To file the findings under code scanning.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The command line and not `ossf/scorecard-action`, which the repository settings refuse.
+      - name: Install scorecard
+        env:
+          SCORECARD_SHA256: 3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o /tmp/scorecard.tgz \
+            https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_linux_amd64.tar.gz
+          echo "$SCORECARD_SHA256  /tmp/scorecard.tgz" | sha256sum -c -
+          tar -xzf /tmp/scorecard.tgz -C "$HOME/bin" scorecard
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Rate the repository
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+          # Scorecard offers the SARIF format and the policy flag only with this set.
+          ENABLE_SARIF: "1"
+        run: |
+          set -euo pipefail
+          scorecard --repo "github.com/$GITHUB_REPOSITORY" --policy .github/scorecard-policy.yml \
+            --format sarif --output "$RUNNER_TEMP/scorecard.sarif"
+
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/scorecard.sarif
+          category: scorecard
+
+  report:
+    name: Report
+    needs: scorecard
+    if: always()
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
