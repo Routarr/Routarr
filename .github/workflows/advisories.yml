@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           # The version ci.yml and the dev container run (`check-versions.py`).
           tool: cargo-deny@0.20.2
@@ -39,7 +39,7 @@ jobs:
       # `npm audit` reads the lockfile alone: nothing is installed, so no install script runs.
       # Every package of the interface, development tools included, since this is the one
       # place an advisory against them is raised between two changes.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: site/.node-version
       - name: The interface's packages
