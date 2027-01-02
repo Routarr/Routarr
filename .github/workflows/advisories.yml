@@ -47,15 +47,13 @@ jobs:
         working-directory: frontend
         run: npm audit --audit-level=high
 
-      # A warning, as in ci.yml: these packages build the site, and an advisory against a build
-      # tool can stand unfixed for weeks.
+      # Fails where ci.yml warns: nothing waits for this run, and only a red one is noticed. An
+      # advisory a parent package has not taken up is settled by an `overrides` entry in
+      # `site/package.json`, dropped once that parent asks for a fixed version.
       - name: The site's build tools
         if: ${{ !cancelled() }}
         working-directory: site
-        run: |
-          if ! npm audit --audit-level=high; then
-            echo "::warning::npm audit reports a high advisory in the site's build tools"
-          fi
+        run: npm audit --audit-level=high
 
   report:
     name: Report

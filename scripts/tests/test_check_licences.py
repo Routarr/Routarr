@@ -27,9 +27,9 @@ class CheckLicences(unittest.TestCase):
 
     def test_a_bundled_package_under_another_licence_is_refused(self):
         refusals = check_licences.npm_refusals(
-            with_licence("node_modules/clsx", "SSPL-1.0"), set(ALLOWED)
+            with_licence("node_modules/svelte", "SSPL-1.0"), set(ALLOWED)
         )
-        self.assertEqual(refusals, ["clsx is SSPL-1.0, which deny.toml does not allow"])
+        self.assertEqual(refusals, ["svelte is SSPL-1.0, which deny.toml does not allow"])
 
     def test_a_package_the_bundle_ships_and_the_lockfile_calls_dev_is_refused(self):
         lock = copy.deepcopy(LOCK)
