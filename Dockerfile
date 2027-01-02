@@ -4,7 +4,7 @@
 # Each digest is the multi-architecture index, the image being built for amd64 and arm64.
 
 # ---------------------------------------------------------------- frontend
-FROM node:24-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS frontend-builder
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS frontend-builder
 WORKDIR /app/frontend
 
 # No install scripts: the build needs none, and one would run whatever a compromised dependency
@@ -16,7 +16,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------- backend
-FROM rust:1.100.1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS backend-builder
+FROM rust:1.100.1-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS backend-builder
 RUN apk add --no-cache musl-dev
 # The RUN below pipes, and without this the right-hand side's exit code masks
 # a failing check on the left.
@@ -85,7 +85,7 @@ COPY --from=frontend-builder /app/frontend/dist/third-party-notices.txt packages
 RUN cat crates-notices.txt packages-notices.txt > third-party-notices.txt
 
 # ---------------------------------------------------------------- runtime
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runner
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runner
 # reqwest verifies TLS against the platform's trust store: without `ca-certificates` every
 # metadata source and every Arr over HTTPS fails. A homelab CA is mounted beside it, both named in
 # SSL_CERT_DIR: the read-only root leaves update-ca-certificates nothing it may write.
