@@ -255,9 +255,10 @@ a {
   color: var(--text-primary);
 }
 
-/* Its rhythm keeps every entry in sight in a 1440 by 900 window (`e2e/layout.spec.ts`). */
+/* Its rhythm keeps every entry in sight in a 1440 by 900 window (`e2e/layout.spec.ts`), and its
+   sides leave the longest label of any language one line in Inter (`e2e/languages.spec.ts`). */
 .sidebar-nav {
-  padding: 12px;
+  padding: 12px 8px;
   flex: 1;
   display: flex;
   flex-direction: column;

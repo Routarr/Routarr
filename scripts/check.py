@@ -45,6 +45,7 @@ CI_ONLY_JOBS = {"e2e-done"}
 CI_ONLY_STEPS = {
     "npm ci": "installs the packages: the dev container's post-create does it",
     "bash scripts/install-browser.sh": "installs a browser: the dev container's image and post-create do it",
+    "sudo apt-get install": "installs a package on the runner",
     "set -euo pipefail\nmkdir -p": "downloads the pinned linters: the dev container has them",
 }
 

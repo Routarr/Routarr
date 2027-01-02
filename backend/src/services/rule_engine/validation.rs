@@ -135,6 +135,13 @@ pub fn validate_rule(draft: RuleDraft<'_>, env: ValidationEnv<'_>) -> Vec<Valida
             &[("max", MAX_NAME_LENGTH.to_string())],
         ));
     }
+    if let Some(hidden) = crate::names::invisible_in(name) {
+        issues.push(ValidationIssue::error(
+            "name",
+            "NameInvisibleCharacter",
+            &[("character", crate::names::code_point(hidden))],
+        ));
+    }
     if priority.is_some_and(|priority| !(MIN_PRIORITY..=MAX_PRIORITY).contains(&priority)) {
         issues.push(ValidationIssue::error(
             "priority",
@@ -1158,6 +1165,25 @@ mod tests {
         at_limit.name = &name;
         let issues = validate_rule(at_limit, env(&known, &known, &[MetadataField::Genres]));
         assert!(!issues.iter().any(|i| i.key == "ValidationNameTooLong"), "{issues:?}");
+    }
+
+    #[test]
+    fn a_name_holding_a_character_nobody_sees_is_an_error_naming_it() {
+        let known = ["anime".to_string()];
+        let conditions = [Condition::GenreContains(vec!["Animation".into()])];
+        let judged = |name: &str| {
+            let mut rule = draft("both", MatchMode::All, &conditions, &[], "anime");
+            rule.name = name;
+            validate_rule(rule, env(&known, &known, &[MetadataField::Genres]))
+        };
+
+        let issues = judged("Kids \u{202E}emina");
+
+        let refused = issues.iter().find(|i| i.key == "NameInvisibleCharacter");
+        let refused = refused.unwrap_or_else(|| panic!("the name was accepted: {issues:?}"));
+        assert!(refused.is_error() && refused.field == "name", "{refused:?}");
+        assert_eq!(refused.params["character"], "U+202E");
+        assert!(judged("Kids anime").is_empty());
     }
 
     #[test]

@@ -165,7 +165,7 @@ COUNTS_SOURCE = ROOT / "backend" / "src" / "localization.rs"
 
 # The placeholders that hold anything but a count: names, paths, codes, years, ids.
 NOT_COUNTS = {
-    "address", "age", "arr", "base", "category", "cause", "certification", "code", "condition",
+    "address", "age", "arr", "base", "category", "cause", "certification", "character", "code", "condition",
     "countries", "country", "date", "detail", "ends", "entry", "error", "event", "expected", "field", "file", "first",
     "folder", "found", "free", "handle", "host", "id", "index", "instance", "issue", "key", "kind", "label",
     "language", "last", "max", "message", "method", "min", "minimum", "name", "names", "needed", "next",

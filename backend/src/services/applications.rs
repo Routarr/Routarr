@@ -252,6 +252,15 @@ pub async fn create(
             .translate("ErrorApplicationNameTooLong", &[("max", &NAME_MAX.to_string())]);
         return Err(AppError::BadRequest(refusal));
     }
+    // Ahead of the reserved names, one of which it would otherwise pass for.
+    if let Some(hidden) = crate::names::invisible_in(&name) {
+        let character = crate::names::code_point(hidden);
+        let refusal = state
+            .localizer()
+            .await
+            .translate("NameInvisibleCharacter", &[("character", &character)]);
+        return Err(AppError::BadRequest(refusal));
+    }
     // The names a person or the master key writes on what they ask for: a key
     // carrying one would read, on History, as them.
     let reserved = [crate::services::accounts::DEFAULT_USERNAME, "apikey", "anonymous"];

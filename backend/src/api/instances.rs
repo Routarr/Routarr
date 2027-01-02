@@ -660,6 +660,12 @@ pub(crate) fn validate(
     if name.trim().is_empty() {
         return Err(AppError::BadRequest(localizer.translate("InstanceNameRequired", &[])));
     }
+    if let Some(hidden) = crate::names::invisible_in(name) {
+        let character = crate::names::code_point(hidden);
+        return Err(AppError::BadRequest(
+            localizer.translate("NameInvisibleCharacter", &[("character", &character)]),
+        ));
+    }
 
     normalize_base_url(base_url, localizer)
 }

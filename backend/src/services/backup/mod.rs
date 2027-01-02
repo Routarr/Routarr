@@ -556,6 +556,11 @@ pub fn last_taken_at(state: &AppState) -> Option<jiff::Timestamp> {
         .and_then(taken_at)
 }
 
+/// The newest archive older than `made`, when the database was: one of a library before it.
+pub fn taken_before(state: &AppState, made: jiff::Timestamp) -> Option<BackupFile> {
+    list(state).into_iter().find(|file| taken_at(file).is_some_and(|taken| taken < made))
+}
+
 fn taken_by_a_key(file: &BackupFile) -> bool {
     kind_of(&file.name) == APPLICATION_SUFFIX
 }
@@ -1029,10 +1034,48 @@ pub fn newest_openable(
     // Read at a start, where a refusal only counts the archive out.
     let localizer = Localizer::new(DEFAULT_LANGUAGE);
     list_in(&dir).into_iter().map(|file| file.name).find(|name| {
-        manifest_of(&dir.join(name), passphrase, &localizer).is_some_and(|m| {
-            !crate::db::is_newer_schema(&m.schema) && !crate::db::is_before_0_1_5(&m.schema)
-        })
+        manifest_of(&dir.join(name), passphrase, &localizer).is_some_and(|m| reads_schema_of(&m))
     })
+}
+
+/// Whether this build opens the database an archive's manifest describes.
+fn reads_schema_of(manifest: &BackupManifest) -> bool {
+    !crate::db::is_newer_schema(&manifest.schema) && !crate::db::is_before_0_1_5(&manifest.schema)
+}
+
+/// Say that a start is about to make a new database where an earlier library was: its archives
+/// or its master key are there, and the database is missing or empty. Unsaid, an emptied
+/// volume or a moved file reads as a first start. Called once any staged restore is in place.
+pub fn warn_of_a_lost_database(config: &crate::config::Config) {
+    let held = std::fs::metadata(&config.db_path).is_ok_and(|file| file.len() > 0);
+    if held || config.db_path == *":memory:" {
+        return;
+    }
+    let database = config.db_path.display();
+    let dir = backups_in(&config.data_dir);
+    let localizer = Localizer::new(DEFAULT_LANGUAGE);
+    // A sealed one counts unread: its passphrase went with the database, and the restore asks.
+    let archive = list_in(&dir).into_iter().find(|file| {
+        file.encrypted
+            || manifest_of(&dir.join(&file.name), None, &localizer)
+                .is_some_and(|m| reads_schema_of(&m))
+    });
+    if let Some(archive) = archive {
+        warn!(
+            "{database} is missing or empty, and {} holds the backups of an earlier library: \
+             Routarr starts on a new, empty database. To get the earlier library back, restore a \
+             backup with the server stopped: {}",
+            dir.display(),
+            crate::db::restore_command(&archive.name, config.install)
+        );
+    } else if std::fs::metadata(config.secret_key_path()).is_ok_and(|key| key.len() > 0) {
+        warn!(
+            "{database} is missing or empty, and {} is the master key of an earlier library: \
+             Routarr starts on a new, empty database. If the earlier one was moved, put it back \
+             with the server stopped",
+            config.secret_key_path().display()
+        );
+    }
 }
 
 /// The manifest of `archive`, a sealed one read when `passphrase` opens it.

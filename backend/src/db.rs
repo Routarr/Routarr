@@ -503,7 +503,7 @@ async fn refuse_a_newer_schema(pool: &SqlitePool) -> crate::error::AppResult<()>
 }
 
 /// The command restoring `archive` with the server stopped, as the installation runs it.
-fn restore_command(archive: &str, install: Option<Install>) -> String {
+pub(crate) fn restore_command(archive: &str, install: Option<Install>) -> String {
     match install {
         Some(Install::Docker) => {
             format!("docker compose run --rm routarr /app/routarr restore {archive}")

@@ -1909,6 +1909,40 @@ async fn a_backup_missed_for_two_intervals_is_warned_of() {
     assert!(!overdue(&app).await, "an archive inside two intervals was warned of");
 }
 
+/// A backup older than the database itself is of an earlier library, which a start that found
+/// no database replaced with an empty one. The newest such is named until it is restored or
+/// deleted, and a backup of this database raises nothing.
+#[tokio::test]
+async fn a_database_newer_than_its_backups_is_warned_of() {
+    async fn started_over(app: &TestApp) -> Option<String> {
+        let body = app.get("/api/v1/status").await.assert_ok().clone();
+        let warnings = body["warnings"].as_array().unwrap().clone();
+        let found = warnings.iter().find(|one| one["code"] == "database_started_over");
+        found.map(|warning| warning["message"].as_str().unwrap().to_string())
+    }
+    let (app, dir) = app_with_files("started-over").await;
+    backup::create(&app.state, &crate::jobs::Attribution::manual(None)).await.unwrap();
+    assert_eq!(started_over(&app).await, None, "its own backup was taken for an earlier one");
+
+    let (newest, older) =
+        ("routarr-backup-20200102-000000.zip", "routarr-backup-20200101-000000.zip");
+    for name in [newest, older] {
+        std::fs::write(dir.join("backups").join(name), b"").unwrap();
+    }
+    let message = started_over(&app).await.expect("a lost library went unsaid");
+    assert!(message.contains(newest), "{message}");
+
+    let staged = dir.join("routarr.db.restore-pending");
+    std::fs::write(&staged, b"").unwrap();
+    assert_eq!(started_over(&app).await, None, "told to restore what is staged already");
+    std::fs::remove_file(&staged).unwrap();
+
+    for name in [newest, older] {
+        std::fs::remove_file(dir.join("backups").join(name)).unwrap();
+    }
+    assert_eq!(started_over(&app).await, None, "the warning outlived the backups it names");
+}
+
 /// The disk is low under twice the database and 100 MiB: what a backup of it
 /// and the database's own growth need.
 #[test]
